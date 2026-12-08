@@ -15,31 +15,31 @@ A solução será construída utilizando arquitetura Lakehouse com camadas Bronz
 
 Fluxo de dados:
 
-APIs Públicas
+```mermaid
+flowchart LR
+    subgraph fontes["APIs públicas"]
+        IBGE["IBGE<br/>SIDRA 6579 e 5938<br/>Pesquisa 38 (PIB per capita)"]
+        BCB["Banco Central<br/>SGS 432, 433 e 1"]
+    end
 
-(IBGE + Banco Central)
+    subgraph supabase["Supabase PostgreSQL"]
+        BRZ["Bronze<br/>JSON original em jsonb<br/>bronze_populacao, bronze_pib,<br/>bronze_macroeconomia"]
+        SLV["Silver<br/>modelo estrela<br/>4 dimensões + 2 fatos"]
+        GLD["Gold<br/>indicadores_municipio,<br/>ranking_expansao, contexto_macro"]
+    end
 
-↓
+    APP["Dashboard Streamlit<br/>Streamlit Cloud"]
+    N8N["n8n<br/>agendamento semanal"]
 
-Camada Bronze
+    IBGE -->|"src/ingestao/ibge.py<br/>lotes por ano e UF"| BRZ
+    BCB -->|"src/ingestao/banco_central.py<br/>janelas de até 9 anos"| BRZ
+    BRZ -->|"bronze_to_silver.py"| SLV
+    SLV -->|"silver_to_gold.py"| GLD
+    GLD -->|"leitura"| APP
+    N8N -.->|"dispara a atualização"| BRZ
+```
 
-(Dados Brutos)
-
-↓
-
-Camada Silver
-
-(Dados Tratados)
-
-↓
-
-Camada Gold
-
-(Indicadores e Ranking)
-
-↓
-
-Dashboard Streamlit
+Cada camada só lê a camada imediatamente anterior. A Bronze nunca é apagada nem sobrescrita, então Silver e Gold podem ser reconstruídas a partir dela sem chamar as APIs de novo. O n8n está previsto na etapa 8 do `plan.md` e ainda não foi implementado.
 
 ---
 
@@ -107,6 +107,20 @@ O dólar pode ser exibido como contexto no dashboard, mas fica fora do score do 
 
 ---
 
+## Endpoints e parâmetros utilizados
+
+| Indicador | Endpoint | Parâmetros e divisão das chamadas |
+|---|---|---|
+| Períodos disponíveis | `https://apisidra.ibge.gov.br/values/t/{tabela}/n1/1/v/{variavel}/p/all` | Consultado antes da coleta para saber quais anos existem em cada tabela. |
+| População residente estimada | `https://apisidra.ibge.gov.br/values/t/6579/n6/in n3 {uf}/v/9324/p/{ano}` | Tabela 6579, variável 9324. Uma chamada por ano e por UF (27 UFs). |
+| PIB municipal | `https://apisidra.ibge.gov.br/values/t/5938/n6/in n3 {uf}/v/37/p/{ano}` | Tabela 5938, variável 37, em mil reais. Uma chamada por ano e por UF. |
+| PIB per capita | `https://servicodados.ibge.gov.br/api/v1/pesquisas/38/periodos/{ano}/indicadores/47001/resultados/N6[N3[{uf}]]` | Pesquisa 38, indicador 47001. Uma chamada por ano e por UF. |
+| Selic, IPCA e câmbio | `https://api.bcb.gov.br/dados/serie/bcdata.sgs.{serie}/dados` | `formato=json`, `dataInicial` e `dataFinal` no formato `dd/MM/aaaa`. Janelas de até 9 anos, abaixo do limite de 10 anos da API. Carga inicial desde 01/01/2010. |
+
+Todas as chamadas usam `requests` com timeout de 60 segundos e até 3 tentativas, com espera entre elas.
+
+---
+
 # 4. Estrutura de Armazenamento
 
 O banco de dados gerenciado pelo Supabase (PostgreSQL) será o destino persistente das camadas Bronze, Silver e Gold. Cada camada será armazenada em tabelas correspondentes aos nomes e esquemas definidos nesta especificação. As tabelas Gold usam o schema `gold`, por exemplo, `gold.indicadores_municipio`, `gold.ranking_expansao` e `gold.contexto_macro`.
@@ -134,6 +148,8 @@ Cada registro Bronze representa uma resposta original da API e deve preservar o 
 | data_ingestao | timestamptz | Data e hora da ingestão. |
 
 O destino é o Supabase PostgreSQL. Cada resposta/lote deve ser preservado como veio da API, sem achatamento, conversão de tipos ou outra transformação nesta camada.
+
+Fisicamente, as tabelas Bronze e Silver ficam no schema `public`, identificadas pelos prefixos `bronze_` e `silver_`. As tabelas Gold ficam no schema `gold`. Além dos campos acima, cada tabela Bronze tem um `id` (identity) como chave primária.
 
 Tabelas:
 
@@ -191,41 +207,67 @@ Cada tabela Silver e Gold deve ter seu próprio módulo Python em `src/transform
 
 Como as fontes municipais fornecem alguns indicadores apenas por ano, a chave de calendário desses períodos usa 1º de janeiro como âncora técnica; o ano de referência permanece em coluna própria. Essa data não representa a data de publicação ou medição do PIB.
 
-As definições de campo existentes abaixo descrevem os atributos dos indicadores tratados. Sua organização física deve respeitar o modelo estrela definido nesta seção.
+As tabelas abaixo são as que existem no banco, criadas pela migration `supabase/migrations/20261206000200_create_silver_star.sql`.
 
-## silver_populacao
+## silver_dim_regiao
 
-| coluna | tipo |
-|----------|----------|
-| codigo_municipio | string |
-| municipio | string |
-| ano | int |
-| populacao | bigint |
+| coluna | tipo | chave |
+|---|---|---|
+| codigo_regiao | text | PK |
+| nome_regiao | text | |
 
----
+## silver_dim_estado
 
-## silver_pib
+| coluna | tipo | chave |
+|---|---|---|
+| codigo_estado | text | PK |
+| sigla_uf | text | único |
+| codigo_regiao | text | FK para `silver_dim_regiao` |
 
-| coluna | tipo |
-|----------|----------|
-| codigo_municipio | string |
-| municipio | string |
-| ano | int |
-| pib_total | double |
-| pib_per_capita | double |
+## silver_dim_municipio
 
----
+| coluna | tipo | chave |
+|---|---|---|
+| codigo_municipio | text | PK (código IBGE de 7 dígitos) |
+| municipio | text | |
+| codigo_estado | text | FK para `silver_dim_estado` |
 
-## silver_indicadores_macro
+## silver_dim_calendario
 
-| coluna | tipo |
-|----------|----------|
-| data | date |
-| selic | double |
-| ipca | double |
-| cambio | double |
+| coluna | tipo | chave |
+|---|---|---|
+| data | date | PK |
+| ano | integer | |
+| mes | smallint | |
+| dia | smallint | |
 
-Unidades de referência: `selic` em percentual ao ano, `ipca` em variação percentual mensal e `cambio` em moeda corrente por dólar americano. O campo `data` deve preservar a data/período informado pela série de origem.
+## silver_fato_indicador_municipal
+
+Uma linha por município, ano e indicador (formato longo).
+
+| coluna | tipo | chave |
+|---|---|---|
+| codigo_municipio | text | PK, FK para `silver_dim_municipio` |
+| data | date | PK, FK para `silver_dim_calendario` (1º de janeiro do ano) |
+| indicador | text | PK: `populacao`, `pib_total` ou `pib_per_capita` |
+| ano_referencia | integer | ano informado pela fonte |
+| valor | double precision | nulo quando a fonte traz `-` ou `...` |
+| data_ingestao | timestamptz | herdada do registro Bronze |
+
+## silver_fato_indicador_macro
+
+Uma linha por data e indicador nacional.
+
+| coluna | tipo | chave |
+|---|---|---|
+| data | date | PK, FK para `silver_dim_calendario` |
+| indicador | text | PK: `selic`, `ipca` ou `cambio` |
+| valor | double precision | |
+| data_ingestao | timestamptz | herdada do registro Bronze |
+
+Unidades de referência: `selic` em percentual ao ano, `ipca` em variação percentual mensal e `cambio` em moeda corrente por dólar americano. O campo `data` preserva a data informada pela série de origem.
+
+As chaves primárias garantem que a mesma combinação de localidade, período e indicador não se repita; as cargas usam `on conflict` e podem ser executadas de novo sem gerar duplicados.
 
 ---
 
@@ -349,6 +391,8 @@ Estratégia:
 
 Buscar somente anos ainda não carregados.
 
+Situação atual: `src/ingestao/ibge.py` consulta os períodos disponíveis e coleta todos eles a cada execução, acrescentando novos registros na Bronze. A Silver não duplica dados, porque usa `on conflict`, mas cada execução repete cerca de 1.800 chamadas. A comparação com o último ano já salvo (`parametros->>'periodo'` na Bronze) fica para a etapa 8, junto com a orquestração no n8n.
+
 ---
 
 ## Banco Central
@@ -453,15 +497,19 @@ Sincronizar dependências:
 
 uv sync
 
+Configurar o ambiente: copiar `.env.example` para `.env` e preencher as variáveis do Supabase. Aplicar as migrations de `supabase/migrations/` em ordem.
+
 Executar ingestão:
 
-uv run python src/ingestao/main.py
+uv run python -m src.ingestao.ibge
+
+uv run python -m src.ingestao.banco_central
 
 Executar transformações:
 
-uv run python src/transformacao/bronze_to_silver.py
+uv run python -m src.transformacao.bronze_to_silver
 
-uv run python src/transformacao/silver_to_gold.py
+uv run python -m src.transformacao.silver_to_gold
 
 Executar dashboard:
 
