@@ -143,3 +143,21 @@ Foram criados `gold.indicadores_municipio`, `gold.ranking_expansao` e `gold.cont
 ### Ajustes realizados
 
 Boa Esperança do Norte (MT) permanece em `gold.indicadores_municipio` com PIB per capita e crescimento nulos, sem posição no ranking. As tabelas foram criadas e carregadas: 5.571 linhas de indicadores, 5.570 posições no ranking e 204 períodos macro (2010-01 a 2026-12). Verificados os limites 0–100 dos percentis e a ausência de empates na carga atual. Não foram criadas faixas de prioridade, cuja adoção continua pendente de aprovação.
+
+## Revisão da documentação técnica (spec.md)
+
+### Objetivo
+
+Alinhar o `spec.md` ao que foi realmente implementado nas etapas 3 a 6 e cobrir itens do enunciado que faltavam: diagrama de arquitetura e endpoints com parâmetros.
+
+### Prompt ou resumo fiel do prompt
+
+A Natasha pediu uma revisão do projeto comparando o repositório com o enunciado do Projeto Integrador 2. Depois de ver os pontos levantados, pediu para adiantar os ajustes que não dependiam do restante do grupo nem de acesso ao banco, sem alterar código, pesos ou modelo de dados.
+
+### Resposta da IA
+
+A IA comparou o `spec.md` com as migrations e os módulos de `src/` e encontrou três divergências: a seção Silver ainda descrevia tabelas antigas (`silver_populacao`, `silver_pib`, `silver_indicadores_macro`) que não existem no banco, os comandos de execução apontavam para `src/ingestao/main.py`, que não existe, e a arquitetura estava só em texto. Propôs substituir a seção Silver pelas seis tabelas do modelo estrela, com chaves e relacionamentos, adicionar uma tabela de endpoints e parâmetros, um diagrama Mermaid e os comandos corretos com `python -m`.
+
+### Ajustes realizados
+
+A revisão final fica com o grupo, na pull request. Foi registrado que Bronze e Silver ficam no schema `public` com prefixo e que a ingestão do IBGE ainda recoleta todos os anos a cada execução; os dois pontos ficaram documentados como estão, sem mudança de código, para serem discutidos com o grupo. As fontes de IPCA e dólar não foram alteradas no spec, porque a troca para o IBGE (agregado 7060) e para a série SGS 10813 ainda depende de decisão do grupo.
