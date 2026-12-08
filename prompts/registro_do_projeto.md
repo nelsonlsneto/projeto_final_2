@@ -175,3 +175,21 @@ A IA comparou o `spec.md` com as migrations e os módulos de `src/` e encontrou 
 ### Ajustes realizados
 
 A revisão final fica com o grupo, na pull request. Foi registrado que Bronze e Silver ficam no schema `public` com prefixo e que a ingestão do IBGE ainda recoleta todos os anos a cada execução; os dois pontos ficaram documentados como estão, sem mudança de código, para serem discutidos com o grupo. As fontes de IPCA e dólar não foram alteradas no spec, porque a troca para o IBGE (agregado 7060) e para a série SGS 10813 ainda depende de decisão do grupo.
+
+## Etapa 8 (parte 1): Pipeline único, ingestão incremental do IBGE e GitHub Actions
+
+### Objetivo
+
+Preparar o pipeline para ser executado sozinho pelo n8n, atendendo ao enunciado: verificar o que já foi salvo, buscar só o que é novo e atualizar as três camadas.
+
+### Prompt ou resumo fiel do prompt
+
+A Natasha decidiu, com o grupo, que o n8n agenda e decide se há dados novos e o GitHub Actions executa o Python, para não depender do computador de ninguém. Pediu para fazer o comando único do pipeline, o workflow do Actions e a ingestão incremental do IBGE antes de o Nelson mexer no `ibge.py` para as correções de IPCA, dólar e schemas.
+
+### Resposta da IA
+
+A IA propôs identificar cada lote do IBGE pelo endpoint gravado na Bronze, que já contém tabela, variável, ano e UF: lotes existentes são pulados e lotes que falharam antes são coletados de novo. Criou `src/pipeline.py`, que roda as quatro etapas em ordem, mede o tempo de cada uma e para na primeira falha, e `.github/workflows/pipeline.yml`, disparado por `workflow_dispatch`, sem agendamento próprio, com as credenciais vindas dos secrets.
+
+### Ajustes realizados
+
+Antes de rodar, um teste só de leitura confirmou que os endpoints montados pelo código batem com os 1.782 gravados na Bronze. Depois a ingestão foi executada de verdade: 0 lotes gravados, 1.782 pulados, em menos de 1 segundo, e as contagens da Bronze não mudaram. O pipeline completo não foi executado localmente para não gravar dados novos do BCB fora da automação; a primeira execução completa será pelo GitHub Actions, depois que os secrets forem cadastrados. O campo `motivo` do workflow passa por variável de ambiente, e não direto no comando, para evitar injeção de comandos. Ficou registrada a limitação de que revisões do IBGE em anos já coletados não são buscadas de novo.

@@ -115,6 +115,39 @@ def _persistence_ready() -> bool:
     return True
 
 
+def _existing_endpoints(table: str) -> set[str]:
+    """Lista os endpoints já persistidos na Bronze para a carga incremental.
+
+    Cada lote é identificado pelo endpoint chamado, que inclui tabela, variável,
+    ano e UF. Endpoints já presentes são pulados; lotes que falharam em execuções
+    anteriores não estão na Bronze e são coletados novamente. Sem
+    SUPABASE_DB_URL, a consulta não é possível e todos os lotes são coletados.
+    """
+    if table not in {"bronze_populacao", "bronze_pib"}:
+        raise ValueError("Tabela Bronze IBGE inválida.")
+    dsn = _database_connection_string()
+    if not dsn:
+        LOGGER.warning(
+            "SUPABASE_DB_URL ausente: carga incremental desativada para %s.", table
+        )
+        return set()
+    try:
+        with psycopg.connect(dsn, connect_timeout=10) as connection:
+            rows = connection.execute(
+                f"select distinct endpoint from public.{table}"
+            ).fetchall()
+    except psycopg.Error as exc:
+        LOGGER.error(
+            "Falha ao consultar lotes existentes em %s (%s).",
+            table,
+            type(exc).__name__,
+        )
+        raise SupabaseDatabaseError(
+            "Falha na conexão PostgreSQL do Supabase; verifique a configuração."
+        ) from None
+    return {row[0] for row in rows}
+
+
 def _persist_bronze(table: str, record: BronzeRecord) -> None:
     """Insere um registro sem upsert, preservando o histÃ³rico bruto."""
     if table not in {"bronze_populacao", "bronze_pib"}:
@@ -237,7 +270,9 @@ def ingest_population(session: requests.Session | None = None) -> int:
     own_session = session is None
     http = session or requests.Session()
     completed = 0
+    skipped = 0
     try:
+        existing = _existing_endpoints("bronze_populacao")
         periods = _available_periods(http, POPULATION_TABLE, POPULATION_VARIABLE)
         for year in periods:
             for state_code in STATE_CODES:
@@ -245,6 +280,9 @@ def ingest_population(session: requests.Session | None = None) -> int:
                     f"{SIDRA_BASE_URL}/t/{POPULATION_TABLE}/n6/in%20n3%20{state_code}"
                     f"/v/{POPULATION_VARIABLE}/p/{year}"
                 )
+                if endpoint in existing:
+                    skipped += 1
+                    continue
                 if _collect_and_store(
                     http,
                     table="bronze_populacao",
@@ -258,6 +296,11 @@ def ingest_population(session: requests.Session | None = None) -> int:
                     },
                 ):
                     completed += 1
+        LOGGER.info(
+            "População: %s lotes novos persistidos; %s já existentes pulados.",
+            completed,
+            skipped,
+        )
         return completed
     finally:
         if own_session:
@@ -269,7 +312,9 @@ def ingest_gdp(session: requests.Session | None = None) -> int:
     own_session = session is None
     http = session or requests.Session()
     completed = 0
+    skipped = 0
     try:
+        existing = _existing_endpoints("bronze_pib")
         periods = _available_periods(http, GDP_TABLE, GDP_VARIABLE)
         for year in periods:
             sidra_endpoint = (
@@ -278,7 +323,9 @@ def ingest_gdp(session: requests.Session | None = None) -> int:
             )
             for state_code in STATE_CODES:
                 endpoint = sidra_endpoint.format(uf=state_code)
-                if _collect_and_store(
+                if endpoint in existing:
+                    skipped += 1
+                elif _collect_and_store(
                     http,
                     table="bronze_pib",
                     endpoint=endpoint,
@@ -298,7 +345,9 @@ def ingest_gdp(session: requests.Session | None = None) -> int:
                     f"indicadores/{GDP_PER_CAPITA_INDICATOR}/"
                     f"resultados/N6[N3[{state_code}]]"
                 )
-                if _collect_and_store(
+                if per_capita_endpoint in existing:
+                    skipped += 1
+                elif _collect_and_store(
                     http,
                     table="bronze_pib",
                     endpoint=per_capita_endpoint,
@@ -311,6 +360,11 @@ def ingest_gdp(session: requests.Session | None = None) -> int:
                     },
                 ):
                     completed += 1
+        LOGGER.info(
+            "PIB: %s lotes novos persistidos; %s já existentes pulados.",
+            completed,
+            skipped,
+        )
         return completed
     finally:
         if own_session:
