@@ -59,6 +59,18 @@ Os dados das camadas Bronze, Silver e Gold serão persistidos em tabelas no Supa
 
 A etapa 3 implementa a ingestão bruta das estimativas populacionais e do PIB municipal, incluindo PIB per capita, para as tabelas Bronze do Supabase. Configure `SUPABASE_URL` e `SUPABASE_SECRET_KEY` no `.env` local e execute com `uv run python -m src.ingestao.ibge`. Cada chamada por ano e UF é persistida com seu JSON original e metadados; novas execuções acrescentam registros.
 
+## Dashboard
+
+App público: https://radar-expansao-pi2.streamlit.app
+
+Páginas: **Visão geral** (indicadores, Top 10 e composição do score), **Ranking** (filtros por UF, população mínima e nome, com download em CSV) e **Contexto macro** (Selic, IPCA e dólar, apenas como contexto, sem entrar na nota).
+
+O dashboard lê apenas as tabelas Gold, com um papel de banco somente leitura. A connection string fica no `.env` (local, variável `SUPABASE_DB_URL`) ou no painel Secrets do Streamlit Cloud. Para executar localmente: `uv run streamlit run src/app/app.py`.
+
+## Como eu usei IA
+
+Neste dashboard, a IA atuou como parceira de desenvolvimento: sugeriu a estrutura de páginas, revisou o código escrito pelo usuário e orientou a publicação. O registro completo está em `prompts/registro_do_projeto.md`.
+
 ## Documentação
 
 - [PRD](prd.md): objetivo, escopo e regras de negócio.

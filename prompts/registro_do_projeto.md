@@ -143,3 +143,17 @@ Foram criados `gold.indicadores_municipio`, `gold.ranking_expansao` e `gold.cont
 ### Ajustes realizados
 
 Boa Esperança do Norte (MT) permanece em `gold.indicadores_municipio` com PIB per capita e crescimento nulos, sem posição no ranking. As tabelas foram criadas e carregadas: 5.571 linhas de indicadores, 5.570 posições no ranking e 204 períodos macro (2010-01 a 2026-12). Verificados os limites 0–100 dos percentis e a ausência de empates na carga atual. Não foram criadas faixas de prioridade, cuja adoção continua pendente de aprovação.
+
+## Etapa: Dashboard Streamlit
+
+### Prompt
+
+“Preciso que vc vá me orientando e não faça tudo sozinho.” Depois: “Monte um layout bem estruturado e com um visual bem explicativo no streamlit.”
+
+### Entrega da IA
+
+A IA orientou a construção passo a passo: criou um papel de banco somente leitura para o dashboard, propôs um mockup de três páginas, revisou o código escrito pelo usuário (acesso ao banco com cache, páginas Visão geral, Ranking e Contexto macro) e guiou a publicação no Streamlit Community Cloud. Nenhuma credencial foi compartilhada no chat.
+
+### Ajustes realizados
+
+O usuário aprovou o mockup de três páginas, trocou o KPI de score médio pelo score do 10º colocado, adotou um tema azul inspirado em uma referência visual, corrigiu textos e formatação em português, e escolheu publicar a partir de um fork porque o Streamlit exige permissão de administrador no repositório original.
