@@ -1,0 +1,48 @@
+# Executa o pipeline completo (ingestão, Silver e Gold) no Supabase.
+# Não tem agendamento próprio: quem agenda e decide se há dados novos é o n8n,
+# que dispara este workflow pela API do GitHub (workflow_dispatch).
+# Também pode ser executado manualmente pela aba Actions.
+name: Pipeline Radar de Expansão
+
+on:
+  workflow_dispatch:
+    inputs:
+      motivo:
+        description: "Por que o pipeline foi disparado (preenchido pelo n8n)"
+        required: false
+        default: "execução manual"
+
+concurrency:
+  group: pipeline-radar
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar o uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependências
+        run: uv sync --frozen
+
+      - name: Registrar o motivo
+        env:
+          MOTIVO: ${{ inputs.motivo }}
+        run: echo "Motivo do disparo - $MOTIVO"
+
+      - name: Executar o pipeline
+        run: uv run python -m src.pipeline
