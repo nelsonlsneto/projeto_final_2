@@ -57,7 +57,13 @@ Os dados das camadas Bronze, Silver e Gold serão persistidos em tabelas no Supa
 
 ## Ingestão do IBGE
 
-A etapa 3 implementa a ingestão bruta das estimativas populacionais e do PIB municipal, incluindo PIB per capita, para as tabelas Bronze do Supabase. Configure `SUPABASE_URL` e `SUPABASE_SECRET_KEY` no `.env` local e execute com `uv run python -m src.ingestao.ibge`. Cada chamada por ano e UF é persistida com seu JSON original e metadados; novas execuções acrescentam registros.
+A etapa 3 implementa a ingestão bruta das estimativas populacionais e do PIB municipal, incluindo PIB per capita, para as tabelas Bronze do Supabase. Configure `SUPABASE_URL` e `SUPABASE_SECRET_KEY` no `.env` local e execute com `uv run python -m src.ingestao.ibge`. Cada chamada por ano e UF é persistida com seu JSON original e metadados. A carga é incremental: lotes que já estão na Bronze são pulados, então novas execuções só chamam a API para anos novos ou lotes que falharam antes.
+
+## Pipeline completo e automação
+
+Para rodar tudo em ordem (ingestão do IBGE, ingestão do BCB, Silver e Gold), use `uv run python -m src.pipeline`. A execução para na primeira etapa que falhar e mostra o tempo de cada etapa.
+
+A automação é dividida em duas partes: o n8n agenda e decide se há dados novos, e o GitHub Actions (`.github/workflows/pipeline.yml`) executa o pipeline. As credenciais ficam nos secrets do repositório. Detalhes na seção 16 do [SPEC](spec.md).
 
 ## Dashboard
 

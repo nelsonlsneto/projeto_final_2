@@ -391,7 +391,7 @@ Estratégia:
 
 Buscar somente anos ainda não carregados.
 
-Situação atual: `src/ingestao/ibge.py` consulta os períodos disponíveis e coleta todos eles a cada execução, acrescentando novos registros na Bronze. A Silver não duplica dados, porque usa `on conflict`, mas cada execução repete cerca de 1.800 chamadas. A comparação com o último ano já salvo (`parametros->>'periodo'` na Bronze) fica para a etapa 8, junto com a orquestração no n8n.
+Implementação: antes de coletar, `src/ingestao/ibge.py` lê os endpoints já gravados em `bronze_populacao` e `bronze_pib`. Cada endpoint identifica um lote (tabela, variável, ano e UF), então lotes já existentes são pulados e só anos novos, ou lotes que falharam antes, são chamados. Com a Bronze completa, a execução não grava nada e faz apenas as duas consultas de períodos disponíveis. Limitação conhecida: revisões que o IBGE faça em anos já coletados não são buscadas de novo.
 
 ---
 
@@ -462,7 +462,7 @@ Supabase PostgreSQL para persistência das camadas Bronze, Silver e Gold.
 
 ## Orquestração
 
-n8n
+n8n para agendamento e decisão; GitHub Actions para executar o pipeline Python. Ver seção 16.
 
 ## Versionamento
 
@@ -511,6 +511,23 @@ uv run python -m src.transformacao.bronze_to_silver
 
 uv run python -m src.transformacao.silver_to_gold
 
+Ou executar o pipeline completo (ingestão IBGE, ingestão BCB, Silver e Gold), parando na primeira etapa com falha:
+
+uv run python -m src.pipeline
+
 Executar dashboard:
 
 uv run streamlit run src/app/app.py
+
+---
+
+# 16. Automação
+
+Divisão de responsabilidades:
+
+- **n8n** agenda a execução semanal, consulta no banco o último período salvo de cada fonte, compara com o que as APIs oferecem e decide se o pipeline precisa rodar.
+- **GitHub Actions** (`.github/workflows/pipeline.yml`) executa `uv run python -m src.pipeline` num servidor do GitHub. O workflow não tem agendamento próprio: é disparado pelo n8n via `workflow_dispatch`, com um campo `motivo` que registra por que rodou. Também pode ser executado manualmente pela aba Actions.
+
+As credenciais do Supabase ficam nos secrets do repositório (`SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_DB_URL`), nunca no código. O pipeline devolve código de saída 1 se qualquer etapa falhar, e o GitHub marca a execução como falha.
+
+O workflow do n8n será exportado para `n8n/` quando estiver concluído.
