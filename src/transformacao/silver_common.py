@@ -13,22 +13,12 @@ LOGGER = logging.getLogger(__name__)
 FETCH_SIZE = 20
 WRITE_BATCH_SIZE = 1_000
 
-REGIONS = {
-    "1": "Norte",
-    "2": "Nordeste",
-    "3": "Sudeste",
-    "4": "Sul",
-    "5": "Centro-Oeste",
+BRONZE_TABLES = {
+    "bronze_localidades",
+    "bronze_populacao",
+    "bronze_pib",
+    "bronze_macroeconomia",
 }
-
-STATE_REGION = {
-    "11": "1", "12": "1", "13": "1", "14": "1", "15": "1", "16": "1", "17": "1",
-    "21": "2", "22": "2", "23": "2", "24": "2", "25": "2", "26": "2", "27": "2",
-    "28": "2", "29": "2", "31": "3", "32": "3", "33": "3", "35": "3", "41": "4",
-    "42": "4", "43": "4", "50": "5", "51": "5", "52": "5", "53": "5",
-}
-
-BRONZE_TABLES = {"bronze_populacao", "bronze_pib", "bronze_macroeconomia"}
 
 
 def iter_bronze_rows(
@@ -43,7 +33,7 @@ def iter_bronze_rows(
         with connection.cursor() as cursor:
             cursor.execute(
                 f"select id, payload_json, data_ingestao, parametros "
-                f"from public.{table} where id > %s order by id limit %s",
+                f"from bronze.{table} where id > %s order by id limit %s",
                 (last_id, FETCH_SIZE),
             )
             rows = cursor.fetchall()
@@ -90,23 +80,21 @@ def nullable_float(value: Any) -> float | None:
         return None
 
 
-def municipality_parts(
-    code_value: Any,
-    label_value: Any,
-) -> tuple[str, str, str, str] | None:
-    """Normaliza código municipal e separa município, UF, estado e região."""
-    code = str(code_value or "").strip()
-    if not code.isdigit() or len(code) != 7:
-        return None
-    state_code = code[:2]
-    if state_code not in STATE_REGION:
-        return None
-    label = str(label_value or "").strip()
-    if " - " in label:
-        municipality, sigla_uf = label.rsplit(" - ", maxsplit=1)
-        if sigla_uf.isalpha():
-            return code, municipality.strip(), state_code, sigla_uf.upper()
-    return code, label, state_code, ""
+def latest_bronze_rows(
+    connection: psycopg.Connection[Any],
+    table: str,
+    key_fields: tuple[str, ...],
+) -> list[tuple[Any, datetime, dict[str, Any]]]:
+    """Return the newest Bronze payload for each snapshot key."""
+    latest: dict[tuple[str, ...], tuple[Any, datetime, dict[str, Any]]] = {}
+    for payload, ingested_at, parameters in iter_bronze_rows(connection, table):
+        key = tuple(str(parameters.get(field, "")) for field in key_fields)
+        current = latest.get(key)
+        if current is None or ingested_at >= current[1]:
+            latest[key] = (payload, ingested_at, parameters)
+    return list(latest.values())
+
+
 
 
 def register_calendar_dates(
@@ -119,7 +107,7 @@ def register_calendar_dates(
         execute_many(
             connection,
             """
-            insert into public.silver_dim_calendario (data, ano, mes, dia)
+            insert into silver.silver_dim_calendario (data, ano, mes, dia)
             values (%s, %s, %s, %s)
             on conflict (data) do nothing
             """,

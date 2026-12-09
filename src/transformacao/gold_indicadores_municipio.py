@@ -38,15 +38,15 @@ def _latest_complete_year(
 ) -> int:
     """Finds the newest year complete for the selected indicator population."""
     denominator = (
-        "(select count(*) from public.silver_dim_municipio)"
+        "(select count(*) from silver.silver_dim_municipio)"
         if all_municipalities
         else "(select count(distinct codigo_municipio) "
-        "from public.silver_fato_indicador_municipal "
+        "from silver.silver_fato_indicador_municipal "
         "where indicador = %s and valor is not null)"
     )
     query = f"""
         select ano_referencia
-        from public.silver_fato_indicador_municipal
+        from silver.silver_fato_indicador_municipal
         where indicador = %s and valor is not null
         group by ano_referencia
         having count(distinct codigo_municipio) = {denominator}
@@ -66,7 +66,7 @@ def _latest_common_pib_year(connection: psycopg.Connection[Any]) -> int:
         """
         with universes as (
             select indicador, count(distinct codigo_municipio) as total
-            from public.silver_fato_indicador_municipal
+            from silver.silver_fato_indicador_municipal
             where indicador in ('pib_total', 'pib_per_capita') and valor is not null
             group by indicador
         ), yearly as (
@@ -75,7 +75,7 @@ def _latest_common_pib_year(connection: psycopg.Connection[Any]) -> int:
                        filter (where indicador = 'pib_total') as total_count,
                    count(distinct codigo_municipio)
                        filter (where indicador = 'pib_per_capita') as per_capita_count
-            from public.silver_fato_indicador_municipal
+            from silver.silver_fato_indicador_municipal
             where indicador in ('pib_total', 'pib_per_capita') and valor is not null
             group by ano_referencia
         )
@@ -109,7 +109,7 @@ def refresh(connection: psycopg.Connection[Any]) -> tuple[int, int, int]:
     population_rows = connection.execute(
         """
         select codigo_municipio, valor
-        from public.silver_fato_indicador_municipal
+        from silver.silver_fato_indicador_municipal
         where indicador = 'populacao' and ano_referencia = %s
         """,
         (population_year,),
@@ -117,7 +117,7 @@ def refresh(connection: psycopg.Connection[Any]) -> tuple[int, int, int]:
     initial_rows = connection.execute(
         """
         select codigo_municipio, valor
-        from public.silver_fato_indicador_municipal
+        from silver.silver_fato_indicador_municipal
         where indicador = 'populacao' and ano_referencia = %s
         """,
         (population_start_year,),
@@ -125,13 +125,13 @@ def refresh(connection: psycopg.Connection[Any]) -> tuple[int, int, int]:
     pib_rows = connection.execute(
         """
         select codigo_municipio, indicador, valor
-        from public.silver_fato_indicador_municipal
+        from silver.silver_fato_indicador_municipal
         where indicador in ('pib_total', 'pib_per_capita') and ano_referencia = %s
         """,
         (pib_year,),
     ).fetchall()
     municipalities = connection.execute(
-        "select codigo_municipio, municipio from public.silver_dim_municipio"
+        "select codigo_municipio, municipio from silver.silver_dim_municipio"
     ).fetchall()
 
     current_population = {code: value for code, value in population_rows}

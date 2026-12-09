@@ -18,20 +18,20 @@ Fluxo de dados:
 ```mermaid
 flowchart LR
     subgraph fontes["APIs públicas"]
-        IBGE["IBGE<br/>SIDRA 6579 e 5938<br/>Pesquisa 38 (PIB per capita)"]
-        BCB["Banco Central<br/>SGS 432, 433 e 1"]
+        IBGE["IBGE<br/>Localidades e SIDRA 6579, 5938 e 7060<br/>Pesquisa 38 (PIB per capita)"]
+        BCB["Banco Central<br/>SGS 432 e 10813"]
     end
 
     subgraph supabase["Supabase PostgreSQL"]
-        BRZ["Bronze<br/>JSON original em jsonb<br/>bronze_populacao, bronze_pib,<br/>bronze_macroeconomia"]
-        SLV["Silver<br/>modelo estrela<br/>4 dimensões + 2 fatos"]
-        GLD["Gold<br/>indicadores_municipio,<br/>ranking_expansao, contexto_macro"]
+        BRZ["bronze schema<br/>JSON original em jsonb<br/>bronze_localidades, bronze_populacao,<br/>bronze_pib, bronze_macroeconomia"]
+        SLV["silver schema<br/>modelo estrela<br/>4 dimensões + 2 fatos"]
+        GLD["gold schema<br/>indicadores_municipio,<br/>ranking_expansao, contexto_macro"]
     end
 
     APP["Dashboard Streamlit<br/>Streamlit Cloud"]
     N8N["n8n<br/>agendamento semanal"]
 
-    IBGE -->|"src/ingestao/ibge.py<br/>lotes por ano e UF"| BRZ
+    IBGE -->|"src/ingestao/ibge.py<br/>localidades e lotes por ano e UF"| BRZ
     BCB -->|"src/ingestao/banco_central.py<br/>janelas de até 9 anos"| BRZ
     BRZ -->|"bronze_to_silver.py"| SLV
     SLV -->|"silver_to_gold.py"| GLD
@@ -97,11 +97,11 @@ Código SGS: 432. Série diária, expressa em percentual ao ano. [Metadados ofic
 
 ### IPCA
 
-Código SGS: 433. Variação percentual mensal do IPCA. [Consulta oficial da série](https://api.bcb.gov.br/dados/serie/bcdata.sgs.433/dados/ultimos/12?formato=json).
+Fonte: SIDRA/IBGE, agregado 7060, variável 63 (variação mensal do IPCA), Brasil. A série está disponível a partir de janeiro de 2020.
 
 ### Dólar Comercial
 
-Código SGS: 1. Cotação diária de venda do dólar americano em moeda corrente por dólar. [Metadados oficiais](https://dadosabertos.bcb.gov.br/dataset/1-taxa-de-cambio---livre---dolar-americano-venda---diario).
+Código SGS: 10813. Cotação diária de compra do dólar americano em moeda corrente por dólar. [Metadados oficiais](https://dadosabertos.bcb.gov.br/dataset/10813-taxa-de-cambio---livre---dolar-americano-compra).
 
 O dólar pode ser exibido como contexto no dashboard, mas fica fora do score do ranking.
 
@@ -115,7 +115,9 @@ O dólar pode ser exibido como contexto no dashboard, mas fica fora do score do 
 | População residente estimada | `https://apisidra.ibge.gov.br/values/t/6579/n6/in n3 {uf}/v/9324/p/{ano}` | Tabela 6579, variável 9324. Uma chamada por ano e por UF (27 UFs). |
 | PIB municipal | `https://apisidra.ibge.gov.br/values/t/5938/n6/in n3 {uf}/v/37/p/{ano}` | Tabela 5938, variável 37, em mil reais. Uma chamada por ano e por UF. |
 | PIB per capita | `https://servicodados.ibge.gov.br/api/v1/pesquisas/38/periodos/{ano}/indicadores/47001/resultados/N6[N3[{uf}]]` | Pesquisa 38, indicador 47001. Uma chamada por ano e por UF. |
-| Selic, IPCA e câmbio | `https://api.bcb.gov.br/dados/serie/bcdata.sgs.{serie}/dados` | `formato=json`, `dataInicial` e `dataFinal` no formato `dd/MM/aaaa`. Janelas de até 9 anos, abaixo do limite de 10 anos da API. Carga inicial desde 01/01/2010. |
+| Localidades | `https://servicodados.ibge.gov.br/api/v1/localidades/{regioes,estados,estados/{uf}/municipios}` | Snapshots append-only de regiões e estados e uma chamada de municípios por UF a cada execução. |
+| Selic e câmbio | `https://api.bcb.gov.br/dados/serie/bcdata.sgs.{serie}/dados` | SGS 432 e 10813; `formato=json`, `dataInicial` e `dataFinal` no formato `dd/MM/aaaa`. Janelas de até 9 anos. Carga inicial desde 01/01/2010. |
+| IPCA | `https://apisidra.ibge.gov.br/values/t/7060/n1/1/v/63/p/{periodo}` | Uma chamada por período mensal disponível; tabela 7060, variável 63, Brasil. |
 
 Todas as chamadas usam `requests` com timeout de 60 segundos e até 3 tentativas, com espera entre elas.
 
@@ -123,7 +125,7 @@ Todas as chamadas usam `requests` com timeout de 60 segundos e até 3 tentativas
 
 # 4. Estrutura de Armazenamento
 
-O banco de dados gerenciado pelo Supabase (PostgreSQL) será o destino persistente das camadas Bronze, Silver e Gold. Cada camada será armazenada em tabelas correspondentes aos nomes e esquemas definidos nesta especificação. As tabelas Gold usam o schema `gold`, por exemplo, `gold.indicadores_municipio`, `gold.ranking_expansao` e `gold.contexto_macro`.
+O Supabase PostgreSQL persiste as tres camadas em schemas proprios: `bronze`, `silver` e `gold`. Bronze e Silver mantem os prefixos dos nomes das tabelas; Gold usa `gold.indicadores_municipio`, `gold.ranking_expansao` e `gold.contexto_macro`.
 
 Parquet não é o formato de persistência principal. A exportação de dados em Parquet não está definida neste escopo.
 
@@ -147,12 +149,17 @@ Cada registro Bronze representa uma resposta original da API e deve preservar o 
 | parametros | jsonb | Parâmetros enviados na chamada. |
 | data_ingestao | timestamptz | Data e hora da ingestão. |
 
-O destino é o Supabase PostgreSQL. Cada resposta/lote deve ser preservado como veio da API, sem achatamento, conversão de tipos ou outra transformação nesta camada.
+O destino é o Supabase PostgreSQL. A tabela `bronze_macroeconomia` aceita respostas BCB e IBGE. Cada resposta/lote deve ser preservado como veio da API, sem achatamento, conversão de tipos ou transformação nesta camada.
 
-Fisicamente, as tabelas Bronze e Silver ficam no schema `public`, identificadas pelos prefixos `bronze_` e `silver_`. As tabelas Gold ficam no schema `gold`. Além dos campos acima, cada tabela Bronze tem um `id` (identity) como chave primária.
+Fisicamente, Bronze, Silver e Gold usam schemas PostgreSQL próprios com os mesmos nomes (`bronze`, `silver`, `gold`). Cada tabela Bronze possui prefixo `bronze_`, cada tabela Silver possui prefixo `silver_` e Gold mantém os nomes definidos neste documento. Além dos campos abaixo, cada tabela Bronze tem `id` identity como chave primária.
 
 Tabelas:
 
+## bronze_localidades
+
+Armazena snapshots JSON integrais da API de Localidades do IBGE para regiões, estados e municípios por UF. Cada execução acrescenta snapshots novos, sem substituir respostas anteriores.
+
+---
 ## bronze_populacao
 
 Armazena respostas da API do IBGE relativas à população, incluindo os campos comuns definidos acima.
@@ -167,7 +174,7 @@ Armazena respostas da API do IBGE relativas ao PIB municipal, incluindo os campo
 
 ## bronze_macroeconomia
 
-Armazena respostas da API SGS do BCB relativas à Selic, ao IPCA e ao câmbio, incluindo os campos comuns definidos acima.
+Armazena respostas BCB de Selic e câmbio e respostas IBGE de IPCA e localidades, incluindo os campos comuns definidos acima.
 
 ---
 
@@ -198,7 +205,7 @@ As tabelas fato devem se relacionar às dimensões aplicáveis por chaves padron
 - Achatar o JSON aninhado do IBGE, gerando registros por localidade, período e valor.
 - Converter datas/períodos para tipos de data e valores numéricos para tipos numéricos.
 - Converter os marcadores de ausência `-` e `...` para nulo.
-- Padronizar códigos de município, estado e região para permitir relacionamentos entre fontes.
+- Construir as dimensões de região, estado e município a partir dos snapshots da API de Localidades armazenados na Bronze.
 - Remover registros duplicados na Silver.
 
 ### Organização dos módulos de transformação
@@ -265,7 +272,7 @@ Uma linha por data e indicador nacional.
 | valor | double precision | |
 | data_ingestao | timestamptz | herdada do registro Bronze |
 
-Unidades de referência: `selic` em percentual ao ano, `ipca` em variação percentual mensal e `cambio` em moeda corrente por dólar americano. O campo `data` preserva a data informada pela série de origem.
+Unidades de referência: `selic` em percentual ao ano, `ipca` em variação percentual mensal e `cambio` em moeda corrente por dólar americano. Para IPCA, o primeiro dia do mês é a chave técnica do período SIDRA; nas séries SGS, `data` preserva a data informada pela fonte.
 
 As chaves primárias garantem que a mesma combinação de localidade, período e indicador não se repita; as cargas usam `on conflict` e podem ser executadas de novo sem gerar duplicados.
 

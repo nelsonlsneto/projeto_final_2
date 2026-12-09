@@ -120,7 +120,7 @@ Exemplos:
 
 Formato:
 
-`camada_entidade`, exceto as tabelas Gold no Supabase, que seguem o schema `gold` conforme a SPEC.
+Bronze usa `bronze.<entidade>`, Silver usa `silver.<entidade>` e Gold usa `gold.<entidade>`, conforme a SPEC.
 
 Exemplos:
 

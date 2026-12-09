@@ -23,8 +23,7 @@ INITIAL_DATE = date(2010, 1, 1)
 
 SERIES: dict[str, str] = {
     "432": "selic",
-    "433": "ipca",
-    "1": "cambio",
+    "10813": "cambio",
 }
 
 
@@ -78,7 +77,7 @@ def _latest_observation_date(connection: psycopg.Connection[Any], serie: str) ->
     result = connection.execute(
         """
         select max(to_date(item->>'data', 'DD/MM/YYYY'))
-        from public.bronze_macroeconomia as bronze
+        from bronze.bronze_macroeconomia as bronze
         cross join lateral jsonb_array_elements(
             case when jsonb_typeof(bronze.payload_json) = 'array'
                  then bronze.payload_json else '[]'::jsonb end
@@ -113,7 +112,7 @@ def _persist_bronze(connection: psycopg.Connection[Any], record: BronzeRecord) -
     """Acrescenta uma resposta sem upsert nem alteração do histórico existente."""
     connection.execute(
         """
-        insert into public.bronze_macroeconomia
+        insert into bronze.bronze_macroeconomia
             (payload_json, fonte, endpoint, parametros, data_ingestao)
         values (%s, 'BCB', %s, %s, %s)
         """,
