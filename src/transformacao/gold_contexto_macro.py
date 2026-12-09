@@ -26,7 +26,7 @@ def refresh(connection: psycopg.Connection[Any]) -> int:
             avg(valor) filter (where indicador = 'selic') as selic,
             avg(valor) filter (where indicador = 'cambio') as cambio,
             avg(valor) filter (where indicador = 'ipca') as ipca
-        from public.silver_fato_indicador_macro
+        from silver.silver_fato_indicador_macro
         group by date_trunc('month', data)::date
         on conflict (periodo) do update set
             selic = excluded.selic,

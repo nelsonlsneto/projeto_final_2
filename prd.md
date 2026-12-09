@@ -124,6 +124,7 @@ Composto por:
 
 - Selic
 - IPCA
+- Dólar comercial
 
 Esses indicadores serão apresentados como contexto para apoiar a leitura do cenário econômico nacional. Como têm o mesmo valor para todos os municípios, não compõem o score nem alteram a ordem do ranking.
 

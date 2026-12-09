@@ -35,13 +35,13 @@ Municípios sem um ou mais indicadores permanecem na tabela Gold de indicadores 
 ## Fontes de dados
 
 - IBGE: [estimativas populacionais municipais](https://www.ibge.gov.br/estatisticas/sociais/populacao/9103-estimativas-de-populacao) e [PIB dos Municípios](https://www.ibge.gov.br/estatisticas/economicas/contas-nacionais/9088-produto-interno-bruto-dos-municipios.html).
-- Banco Central: SGS — meta Selic (série 432), IPCA mensal (série 433) e dólar para venda (série 1, apenas como contexto).
+- Banco Central: SGS — meta Selic (432) e dolar americano de compra (10813). IPCA: SIDRA/IBGE, agregado 7060, variavel 63.
 
 O SPEC prevê usar o ano mais recente com cobertura para todos os municípios em cada indicador. Os anos de referência devem ser exibidos, pois população e PIB podem corresponder a períodos diferentes.
 
 ## Ingestão do Banco Central
 
-A etapa 4 implementa a ingestão das séries SGS de meta Selic (432), IPCA (433) e dólar comercial (1) em `public.bronze_macroeconomia`. A carga inicial começa em 01/01/2010; as próximas execuções consultam apenas datas posteriores à última observação persistida por série. Cada resposta JSON completa e seus metadados são acrescentados sem sobrescrever o histórico. Execute com `uv run python -m src.ingestao.banco_central` após configurar `SUPABASE_DB_URL` no `.env` local.
+A ingestao do BCB consulta Selic (432) e dolar de compra (10813); o IPCA vem do SIDRA/IBGE (agregado 7060, variavel 63). As tabelas Bronze, Silver e Gold ficam nos schemas `bronze`, `silver` e `gold`. O IBGE consulta somente endpoints sem lotes ja persistidos na Bronze e acrescenta snapshots atuais da API de Localidades a cada execucao.
 
 ## Arquitetura prevista
 

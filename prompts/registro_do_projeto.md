@@ -193,3 +193,19 @@ A IA propôs identificar cada lote do IBGE pelo endpoint gravado na Bronze, que 
 ### Ajustes realizados
 
 Antes de rodar, um teste só de leitura confirmou que os endpoints montados pelo código batem com os 1.782 gravados na Bronze. Depois a ingestão foi executada de verdade: 0 lotes gravados, 1.782 pulados, em menos de 1 segundo, e as contagens da Bronze não mudaram. O pipeline completo não foi executado localmente para não gravar dados novos do BCB fora da automação; a primeira execução completa será pelo GitHub Actions, depois que os secrets forem cadastrados. O campo `motivo` do workflow passa por variável de ambiente, e não direto no comando, para evitar injeção de comandos. Ficou registrada a limitação de que revisões do IBGE em anos já coletados não são buscadas de novo.
+
+## Revisao da etapa 8: fontes de IPCA e cambio
+
+Auditoria identificou que a Bronze historica foi carregada com IPCA SGS 433 e cambio SGS 1, embora o requisito informado pelo responsavel seja IPCA SIDRA/IBGE agregado 7060 variavel 63 e cambio SGS 10813. A ingestao foi ajustada para essas fontes. Os registros brutos antigos permanecem na Bronze por imutabilidade; a transformacao Silver passa a ignorar a serie SGS 433 e recria o fato IPCA a partir dos lotes SIDRA. A migration permite `fonte` IBGE em `bronze_macroeconomia`. A etapa 8 continua aberta ate aplicar a migration e executar a carga corrigida e a atualizacao Silver/Gold.
+
+## Revisao da etapa 8: schemas, localidades e incrementalidade
+
+### Objetivo e prompt fiel
+
+O responsavel apontou que o enunciado exige schemas separados bronze, silver e gold; que as dimensoes de regiao, estado e municipio devem usar a API de Localidades do IBGE; e que a ingestao do IBGE deve ser incremental.
+
+### Resposta e ajustes realizados
+
+Foram atualizadas as consultas Python para usar os schemas bronze e silver. Foi criada migration que move as tabelas existentes para os novos schemas sem apagar seus registros e concede acesso ao papel `service_role`. Foi adicionada `bronze_localidades`, com snapshots append-only das regioes, estados e municipios por UF; os tres modulos de dimensao Silver passaram a derivar os registros do snapshot mais recente. A ingestao de populacao, PIB e IPCA exige `SUPABASE_DB_URL`, consulta os endpoints ja gravados e pula lotes existentes; snapshots de localidades sao atualizados a cada execucao para refletir alteracoes cadastrais. As migrations foram aplicadas e o pipeline foi executado com sucesso; a consulta de leitura confirmou 4 tabelas Bronze, 6 Silver e 3 Gold nos schemas corretos. Populacao/PIB pularam 594/1.188 lotes existentes; entraram 82 periodos mensais de IPCA SIDRA e 29 snapshots de Localidades. As dimensoes ficaram em 5 regioes, 27 UFs e 5.571 municipios. Silver processou 323.082 fatos municipais e 10.522 observacoes macro, sem payloads com falha. Gold foi atualizada com 5.571 indicadores, 5.570 posicoes e 204 meses. A automacao n8n segue pendente.
+
+O responsavel informou que o horario semanal do workflow n8n sera definido posteriormente; a configuracao do agendamento fica pendente dessa definicao.

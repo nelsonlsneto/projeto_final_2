@@ -19,7 +19,7 @@ from src.transformacao.silver_common import (
 
 LOGGER = logging.getLogger(__name__)
 UPSERT = """
-insert into public.silver_fato_indicador_municipal
+insert into silver.silver_fato_indicador_municipal
     (codigo_municipio, data, ano_referencia, indicador, valor, data_ingestao)
 values (%s, %s, %s, %s, %s, %s)
 on conflict (codigo_municipio, data, indicador) do update set

@@ -39,7 +39,7 @@ def refresh(connection: psycopg.Connection[Any]) -> int:
     execute_many(
         connection,
         """
-        insert into public.silver_dim_calendario (data, ano, mes, dia)
+        insert into silver.silver_dim_calendario (data, ano, mes, dia)
         values (%s, %s, %s, %s)
         on conflict (data) do nothing
         """,

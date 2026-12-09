@@ -1,35 +1,40 @@
-"""Carga da dimensão municipal e chave para códigos usados pelo IBGE Pesquisas."""
+"""Load the municipality dimension from IBGE Localities snapshots in Bronze."""
 
 import logging
 from typing import Any
 
 import psycopg
 
-from src.transformacao.silver_common import execute_many, iter_bronze_rows, municipality_parts
+from src.transformacao.silver_common import execute_many, latest_bronze_rows
 
 LOGGER = logging.getLogger(__name__)
 
 
 def refresh(connection: psycopg.Connection[Any]) -> dict[str, str]:
-    """Atualiza municípios e retorna mapa do código de seis para sete dígitos."""
+    """Upsert municipalities and return the unambiguous six-digit code map."""
     municipalities: dict[str, tuple[str, str]] = {}
-    for payload, _ingested_at, _parameters in iter_bronze_rows(connection, "bronze_populacao"):
-        if not isinstance(payload, list):
+    for payload, _ingested_at, parameters in latest_bronze_rows(
+        connection, "bronze_localidades", ("tipo", "uf")
+    ):
+        if parameters.get("tipo") != "municipios" or not isinstance(payload, list):
             continue
-        for row in payload[1:]:
+        state_code = str(parameters.get("uf", ""))
+        if not state_code.isdigit() or len(state_code) != 2:
+            continue
+        for row in payload:
             if not isinstance(row, dict):
                 continue
-            parts = municipality_parts(row.get("D1C"), row.get("D1N"))
-            if parts:
-                code, municipality, state_code, _sigla_uf = parts
-                municipalities[code] = (municipality, state_code)
+            code = str(row.get("id", ""))
+            name = str(row.get("nome", "")).strip()
+            if len(code) == 7 and code.isdigit() and code.startswith(state_code) and name:
+                municipalities[code] = (name, state_code)
     if not municipalities:
-        raise RuntimeError("Nenhum município válido foi encontrado na Bronze de população.")
+        raise RuntimeError("No valid municipalities were found in IBGE Localities Bronze.")
 
     execute_many(
         connection,
         """
-        insert into public.silver_dim_municipio
+        insert into silver.silver_dim_municipio
             (codigo_municipio, municipio, codigo_estado)
         values (%s, %s, %s)
         on conflict (codigo_municipio) do update set
@@ -54,6 +59,6 @@ def refresh(connection: psycopg.Connection[Any]) -> dict[str, str]:
             prefix_to_code[prefix] = code
     for prefix in ambiguous:
         prefix_to_code.pop(prefix, None)
-        LOGGER.warning("Prefixo municipal IBGE ambíguo ignorado: %s", prefix)
-    LOGGER.info("Dimensão municipal atualizada: %s municípios.", len(municipalities))
+        LOGGER.warning("Ambiguous IBGE municipality prefix ignored: %s", prefix)
+    LOGGER.info("Municipality dimension updated: %s municipalities.", len(municipalities))
     return prefix_to_code

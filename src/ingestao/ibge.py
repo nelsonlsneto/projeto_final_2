@@ -20,6 +20,7 @@ from dotenv import load_dotenv
 LOGGER = logging.getLogger(__name__)
 SIDRA_BASE_URL = "https://apisidra.ibge.gov.br/values"
 IBGE_API_BASE_URL = "https://servicodados.ibge.gov.br/api/v1"
+LOCALITIES_BASE_URL = f"{IBGE_API_BASE_URL}/localidades"
 REQUEST_TIMEOUT_SECONDS = 60
 MAX_RETRIES = 3
 RETRY_BACKOFF_SECONDS = 2
@@ -32,6 +33,8 @@ GDP_TABLE = "5938"
 GDP_VARIABLE = "37"
 # Pesquisa 38: PIB dos MunicÃ­pios; indicador 47001 (PIB per capita).
 GDP_PER_CAPITA_INDICATOR = "47001"
+IPCA_TABLE = "7060"
+IPCA_VARIABLE = "63"
 
 # CÃ³digos oficiais de UF no nÃ­vel N3 do SIDRA.
 STATE_CODES = (
@@ -50,10 +53,6 @@ class BronzeRecord:
     endpoint: str
     parametros: dict[str, Any]
     data_ingestao: str
-
-
-class SupabaseAuthenticationError(RuntimeError):
-    """Supabase rejected the configured credential."""
 
 
 class SupabaseDatabaseError(RuntimeError):
@@ -89,18 +88,6 @@ def _request_json(
     raise RuntimeError("Fluxo de tentativas do IBGE terminou inesperadamente.")
 
 
-def _supabase_credentials() -> tuple[str, str]:
-    """Carrega URL e chave Supabase do ambiente sem expor os valores."""
-    load_dotenv()
-    url = os.getenv("SUPABASE_URL", "").rstrip("/")
-    key = os.getenv("SUPABASE_SECRET_KEY", "")
-    if not url or not key:
-        raise RuntimeError(
-            "Configure SUPABASE_URL e SUPABASE_SECRET_KEY no ambiente local."
-        )
-    return url, key
-
-
 def _database_connection_string() -> str:
     """Returns the optional PostgreSQL session pooler DSN."""
     load_dotenv()
@@ -108,33 +95,26 @@ def _database_connection_string() -> str:
 
 
 def _persistence_ready() -> bool:
-    """Validates that either REST credentials or a database DSN is configured."""
-    if _database_connection_string():
-        return True
-    _supabase_credentials()
+    """Requires PostgreSQL so endpoint checks keep ingestion incremental."""
+    if not _database_connection_string():
+        raise RuntimeError("SUPABASE_DB_URL is required for incremental IBGE ingestion.")
     return True
 
 
 def _existing_endpoints(table: str) -> set[str]:
-    """Lista os endpoints já persistidos na Bronze para a carga incremental.
-
-    Cada lote é identificado pelo endpoint chamado, que inclui tabela, variável,
-    ano e UF. Endpoints já presentes são pulados; lotes que falharam em execuções
-    anteriores não estão na Bronze e são coletados novamente. Sem
-    SUPABASE_DB_URL, a consulta não é possível e todos os lotes são coletados.
-    """
-    if table not in {"bronze_populacao", "bronze_pib"}:
+    """Return endpoints already in Bronze so completed batches are skipped."""
+    if table not in {
+        "bronze_localidades", "bronze_populacao", "bronze_pib",
+        "bronze_macroeconomia",
+    }:
         raise ValueError("Tabela Bronze IBGE inválida.")
     dsn = _database_connection_string()
     if not dsn:
-        LOGGER.warning(
-            "SUPABASE_DB_URL ausente: carga incremental desativada para %s.", table
-        )
-        return set()
+        raise SupabaseDatabaseError("SUPABASE_DB_URL é obrigatório para carga incremental.")
     try:
         with psycopg.connect(dsn, connect_timeout=10) as connection:
             rows = connection.execute(
-                f"select distinct endpoint from public.{table}"
+                f"select distinct endpoint from bronze.{table}"
             ).fetchall()
     except psycopg.Error as exc:
         LOGGER.error(
@@ -149,67 +129,38 @@ def _existing_endpoints(table: str) -> set[str]:
 
 
 def _persist_bronze(table: str, record: BronzeRecord) -> None:
-    """Insere um registro sem upsert, preservando o histÃ³rico bruto."""
-    if table not in {"bronze_populacao", "bronze_pib"}:
+    """Append an original API response to the PostgreSQL Bronze schema."""
+    if table not in {
+        "bronze_localidades", "bronze_populacao", "bronze_pib",
+        "bronze_macroeconomia",
+    }:
         raise ValueError("Tabela Bronze IBGE inválida.")
     dsn = _database_connection_string()
-    if dsn:
-        try:
-            with psycopg.connect(dsn, connect_timeout=10) as connection:
-                connection.execute(
-                    f"""insert into public.{table}
-                    (payload_json, fonte, endpoint, parametros, data_ingestao)
-                    values (%s, %s, %s, %s, %s)""",
-                    (
-                        psycopg.types.json.Jsonb(record.payload_json),
-                        record.fonte,
-                        record.endpoint,
-                        psycopg.types.json.Jsonb(record.parametros),
-                        record.data_ingestao,
-                    ),
-                )
-            return
-        except psycopg.Error as exc:
-            LOGGER.error(
-                "Falha PostgreSQL na tabela %s (%s).",
-                table,
-                type(exc).__name__,
-            )
-            raise SupabaseDatabaseError(
-                "Falha na conexão PostgreSQL do Supabase; verifique a configuração."
-            ) from None
-    url, key = _supabase_credentials()
-    endpoint = f"{url}/rest/v1/{table}"
-    headers = {
-        "apikey": key,
-        "Content-Type": "application/json",
-        "Prefer": "return=minimal",
-    }
-    if not key.startswith(("sb_secret_", "sb_publishable_")):
-        headers["Authorization"] = f"Bearer {key}"
-    response = requests.post(
-        endpoint,
-        headers=headers,
-        json={
-            "payload_json": record.payload_json,
-            "fonte": record.fonte,
-            "endpoint": record.endpoint,
-            "parametros": record.parametros,
-            "data_ingestao": record.data_ingestao,
-        },
-        timeout=REQUEST_TIMEOUT_SECONDS,
-    )
-    if response.status_code in (401, 403):
-        LOGGER.error("Supabase rejected the configured key for table %s.", table)
-        raise SupabaseAuthenticationError(
-            "Supabase rejected the configured credential; verify the active secret key."
-        )
+    if not dsn:
+        raise SupabaseDatabaseError("SUPABASE_DB_URL é obrigatório para persistência Bronze.")
     try:
-        response.raise_for_status()
-    except requests.HTTPError as exc:
-        # NÃ£o registrar corpo da resposta, que pode conter detalhes da conexÃ£o.
-        LOGGER.error("HTTP failure persisting IBGE response in table %s.", table)
-        raise RuntimeError(f"Falha ao persistir lote na tabela {table}.") from exc
+        with psycopg.connect(dsn, connect_timeout=10) as connection:
+            connection.execute(
+                f"""insert into bronze.{table}
+                (payload_json, fonte, endpoint, parametros, data_ingestao)
+                values (%s, %s, %s, %s, %s)""",
+                (
+                    psycopg.types.json.Jsonb(record.payload_json),
+                    record.fonte,
+                    record.endpoint,
+                    psycopg.types.json.Jsonb(record.parametros),
+                    record.data_ingestao,
+                ),
+            )
+    except psycopg.Error as exc:
+        LOGGER.error(
+            "Falha PostgreSQL na tabela %s (%s).",
+            table,
+            type(exc).__name__,
+        )
+        raise SupabaseDatabaseError(
+            "Falha na conexão PostgreSQL do Supabase; verifique a configuração."
+        ) from None
 
 
 def _collect_and_store(
@@ -234,7 +185,7 @@ def _collect_and_store(
         )
         LOGGER.info("Lote IBGE persistido: tabela=%s, parâmetros=%s", table, metadata)
         return True
-    except (SupabaseAuthenticationError, SupabaseDatabaseError):
+    except SupabaseDatabaseError:
         raise
     except (requests.RequestException, RuntimeError) as exc:
         LOGGER.error(
@@ -263,6 +214,47 @@ def _available_periods(
     if not periods:
         raise RuntimeError(f"A API SIDRA nÃ£o retornou perÃ­odos para a tabela {table}.")
     return sorted(periods, key=int)
+
+
+def ingest_localities(session: requests.Session | None = None) -> int:
+    """Append a fresh IBGE Localities snapshot for regions, states, and each UF."""
+    own_session = session is None
+    http = session or requests.Session()
+    completed = 0
+    failed = 0
+    endpoints = [
+        ("regioes", f"{LOCALITIES_BASE_URL}/regioes", {}),
+        ("estados", f"{LOCALITIES_BASE_URL}/estados", {}),
+        *[
+            (
+                "municipios",
+                f"{LOCALITIES_BASE_URL}/estados/{state_code}/municipios",
+                {"uf": state_code},
+            )
+            for state_code in STATE_CODES
+        ],
+    ]
+    try:
+        for kind, endpoint, extra_metadata in endpoints:
+            metadata = {"tipo": kind, **extra_metadata}
+            if _collect_and_store(
+                http,
+                table="bronze_localidades",
+                endpoint=endpoint,
+                metadata=metadata,
+            ):
+                completed += 1
+            else:
+                failed += 1
+        if failed:
+            raise RuntimeError(
+                f"IBGE Localities snapshot incomplete: {failed} of {len(endpoints)} batches failed."
+            )
+        LOGGER.info("IBGE Localities snapshot persisted: %s batches.", completed)
+        return completed
+    finally:
+        if own_session:
+            http.close()
 
 
 def ingest_population(session: requests.Session | None = None) -> int:
@@ -371,6 +363,44 @@ def ingest_gdp(session: requests.Session | None = None) -> int:
             http.close()
 
 
+def ingest_ipca(session: requests.Session | None = None) -> int:
+    """Ingere o IPCA mensal do SIDRA, tabela 7060 e variável 63."""
+    own_session = session is None
+    http = session or requests.Session()
+    completed = 0
+    skipped = 0
+    try:
+        existing = _existing_endpoints("bronze_macroeconomia")
+        periods = _available_periods(http, IPCA_TABLE, IPCA_VARIABLE)
+        for period in periods:
+            endpoint = (
+                f"{SIDRA_BASE_URL}/t/{IPCA_TABLE}/n1/1/v/{IPCA_VARIABLE}/p/{period}"
+            )
+            if endpoint in existing:
+                skipped += 1
+                continue
+            if _collect_and_store(
+                http,
+                table="bronze_macroeconomia",
+                endpoint=endpoint,
+                metadata={
+                    "fonte_dado": "SIDRA",
+                    "tabela": IPCA_TABLE,
+                    "variavel": IPCA_VARIABLE,
+                    "periodo": period,
+                    "indicador": "ipca",
+                    "nivel_territorial": "Brasil",
+                },
+            ):
+                completed += 1
+        LOGGER.info("IPCA SIDRA: %s lotes novos; %s existentes pulados.", completed, skipped)
+        return completed
+    finally:
+        if own_session:
+            http.close()
+
+
+
 def main() -> int:
     """Executa a ingestÃ£o de populaÃ§Ã£o e PIB e retorna falha se parcial."""
     logging.basicConfig(
@@ -386,15 +416,20 @@ def main() -> int:
     try:
         population_batches = ingest_population(session)
         gdp_batches = ingest_gdp(session)
+        ipca_batches = ingest_ipca(session)
+        locality_batches = ingest_localities(session)
     except (requests.RequestException, RuntimeError) as exc:
         LOGGER.exception("IngestÃ£o do IBGE interrompida: %s", exc)
         return 1
     finally:
         session.close()
     LOGGER.info(
-        "IngestÃ£o IBGE concluÃ­da: %s lotes de populaÃ§Ã£o e %s lotes de PIB.",
+        "Ingestão IBGE concluída: %s lotes de população, %s de PIB, %s de IPCA "
+        "e %s snapshots de localidades.",
         population_batches,
         gdp_batches,
+        ipca_batches,
+        locality_batches,
     )
     return 0
 
