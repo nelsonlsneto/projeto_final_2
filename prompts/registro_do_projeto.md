@@ -209,3 +209,20 @@ O responsavel apontou que o enunciado exige schemas separados bronze, silver e g
 Foram atualizadas as consultas Python para usar os schemas bronze e silver. Foi criada migration que move as tabelas existentes para os novos schemas sem apagar seus registros e concede acesso ao papel `service_role`. Foi adicionada `bronze_localidades`, com snapshots append-only das regioes, estados e municipios por UF; os tres modulos de dimensao Silver passaram a derivar os registros do snapshot mais recente. A ingestao de populacao, PIB e IPCA exige `SUPABASE_DB_URL`, consulta os endpoints ja gravados e pula lotes existentes; snapshots de localidades sao atualizados a cada execucao para refletir alteracoes cadastrais. As migrations foram aplicadas e o pipeline foi executado com sucesso; a consulta de leitura confirmou 4 tabelas Bronze, 6 Silver e 3 Gold nos schemas corretos. Populacao/PIB pularam 594/1.188 lotes existentes; entraram 82 periodos mensais de IPCA SIDRA e 29 snapshots de Localidades. As dimensoes ficaram em 5 regioes, 27 UFs e 5.571 municipios. Silver processou 323.082 fatos municipais e 10.522 observacoes macro, sem payloads com falha. Gold foi atualizada com 5.571 indicadores, 5.570 posicoes e 204 meses. A automacao n8n segue pendente.
 
 O responsavel informou que o horario semanal do workflow n8n sera definido posteriormente; a configuracao do agendamento fica pendente dessa definicao.
+## Etapa 8 (parte 2): README final
+
+### Objetivo
+
+Transformar o README, que registrava o andamento das etapas, na página final do projeto, cobrindo o que o enunciado pede: problema, cliente, arquitetura, prints, link do app, como rodar e "Como usamos IA".
+
+### Prompt ou resumo fiel do prompt
+
+A Natasha pediu para comparar o README com o do Projeto 1 (repositório `nelsonlsneto/projeto_final_1`) e com o escopo do Projeto 2, listar o que faltava e reescrever seguindo o mesmo estilo.
+
+### Resposta da IA
+
+O README foi reescrito com: problema e cliente, explicação do cálculo do ranking, diagrama de arquitetura em Mermaid (o mesmo do SPEC), tabela de fontes e endpoints, modelo de dados, tratamento dos limites das APIs, automação com n8n e GitHub Actions, prints do dashboard, Top 10 atual com leitura e limitações, decisões técnicas, passo a passo para rodar, estrutura do repositório e a seção "Como usamos IA". Os números (contagens e Top 10) foram conferidos no banco antes de entrar no texto. O print da Visão geral foi tirado do app publicado.
+
+### Ajustes realizados
+
+Ficaram marcados com comentários `TODO` os lugares do print do n8n (depende da primeira execução bem-sucedida), dos prints das páginas Ranking e Contexto macro e do link do pitch. A limitação do PIB per capita em municípios de mineração, royalties e logística foi registrada na seção de limitações. O filtro por região será citado quando entrar no dashboard.
