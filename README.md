@@ -151,17 +151,26 @@ endpoint e os parâmetros exatos da chamada.
 
 ---
 
-## Como lidamos com as pegadinhas das APIs
+## Os cuidados com as APIs
 
-- **Limite de volume do IBGE:** em vez de pedir tudo de uma vez, a ingestão chama **um ano e um
-  estado por vez** (594 lotes de população, 1.188 de PIB), com novas tentativas em caso de
-  timeout e gravação imediata de cada lote.
-- **Limite de 10 anos do Banco Central:** as séries diárias são buscadas em janelas de até 9 anos.
-- **Valores ausentes (`-`, `...`):** viram nulo na Silver.
-- **Anos que não batem:** população vai até 2026 e PIB até 2023. Cada indicador usa o ano mais
-  recente com cobertura de todos os municípios, e o ano fica registrado na Gold.
-- **Carga só do que é novo:** o IBGE pula lotes (ano + estado) que já estão na Bronze, e o Banco
-  Central busca só a partir da última data salva. Uma execução sem novidade termina rápido.
+A API do IBGE não aguenta pedidos grandes. Se você pede todos os municípios, de vários anos, numa
+chamada só, ela devolve erro. Por isso a gente busca um ano e um estado por vez: são 594 chamadas
+para a população e 1.188 para o PIB. Cada resposta é gravada assim que chega, e se uma chamada
+falhar o script tenta de novo sem perder o que já foi salvo.
+
+O Banco Central tem outro limite: cada consulta aceita no máximo 10 anos. Como a nossa série
+começa em 2010, ela é buscada em pedaços de até 9 anos.
+
+Quando o IBGE não tem um valor, ele manda `-` ou `...` no lugar do número. Na Silver esses
+valores viram nulo.
+
+Os anos também não batem. A população mais recente é de 2026, mas o PIB dos municípios só sai
+com uns dois anos de atraso, então o último disponível é o de 2023. Cada indicador usa o ano mais
+recente que tem dado para todas as cidades, e a Gold guarda qual ano foi usado.
+
+Por fim, não faz sentido baixar tudo de novo toda semana. O pipeline olha o que já está na Bronze
+e busca só o que falta: no IBGE, os anos e estados que ainda não foram baixados; no Banco Central,
+as datas depois da última que está salva. Quando não tem nada novo, a execução termina rapidinho.
 
 ---
 
@@ -390,6 +399,7 @@ com o prompt, o que a IA entregou e o que precisamos ajustar.
 - Gabriel Ferreira Davila - [@Ferreira0826](https://github.com/Ferreira0826)
 - Natasha Sugiyama - [@nasugiyama](https://github.com/nasugiyama)
 - Nelson L. S. Neto - [@nelsonlsneto](https://github.com/nelsonlsneto)
+- Raphael Gonçalves de Melo Valente - [@rgmelovalente](https://github.com/rgmelovalente)
 
 ---
 
