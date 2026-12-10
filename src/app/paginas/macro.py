@@ -71,11 +71,13 @@ with grafico1:
 with grafico2:
     st.subheader("IPCA (% no mês)")
     st.line_chart(recorte[["ipca"]], height=300, color="#8FD0FF")
+    st.caption("Disponível a partir de jan/2020 (início da tabela 7060 do IBGE).")
 with grafico3:
     st.subheader("Dólar (R\\$/US\\$)")
     st.line_chart(recorte[["cambio"]], height=300, color="#FFB454")
 
 st.caption(
-    "Fonte: Banco Central do Brasil (SGS). O IPCA é divulgado com defasagem, "
+    "Fontes: Selic e dólar, Banco Central do Brasil (SGS, séries 432 e 10813); "
+    "IPCA, IBGE (SIDRA, tabela 7060). O IPCA é divulgado com defasagem, "
     "então os meses mais recentes podem aparecer em branco."
 )
