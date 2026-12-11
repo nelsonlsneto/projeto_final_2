@@ -151,17 +151,26 @@ endpoint e os parâmetros exatos da chamada.
 
 ---
 
-## Como lidamos com as pegadinhas das APIs
+## Os cuidados com as APIs
 
-- **Limite de volume do IBGE:** em vez de pedir tudo de uma vez, a ingestão chama **um ano e um
-  estado por vez** (594 lotes de população, 1.188 de PIB), com novas tentativas em caso de
-  timeout e gravação imediata de cada lote.
-- **Limite de 10 anos do Banco Central:** as séries diárias são buscadas em janelas de até 9 anos.
-- **Valores ausentes (`-`, `...`):** viram nulo na Silver.
-- **Anos que não batem:** população vai até 2026 e PIB até 2023. Cada indicador usa o ano mais
-  recente com cobertura de todos os municípios, e o ano fica registrado na Gold.
-- **Carga só do que é novo:** o IBGE pula lotes (ano + estado) que já estão na Bronze, e o Banco
-  Central busca só a partir da última data salva. Uma execução sem novidade termina rápido.
+A API do IBGE não aguenta pedidos grandes. Se você pede todos os municípios, de vários anos, numa
+chamada só, ela devolve erro. Por isso a gente busca um ano e um estado por vez: são 594 chamadas
+para a população e 1.188 para o PIB. Cada resposta é gravada assim que chega, e se uma chamada
+falhar o script tenta de novo sem perder o que já foi salvo.
+
+O Banco Central tem outro limite: cada consulta aceita no máximo 10 anos. Como a nossa série
+começa em 2010, ela é buscada em pedaços de até 9 anos.
+
+Quando o IBGE não tem um valor, ele manda `-` ou `...` no lugar do número. Na Silver esses
+valores viram nulo.
+
+Os anos também não batem. A população mais recente é de 2026, mas o PIB dos municípios só sai
+com uns dois anos de atraso, então o último disponível é o de 2023. Cada indicador usa o ano mais
+recente que tem dado para todas as cidades, e a Gold guarda qual ano foi usado.
+
+Por fim, não faz sentido baixar tudo de novo toda semana. O pipeline olha o que já está na Bronze
+e busca só o que falta: no IBGE, os anos e estados que ainda não foram baixados; no Banco Central,
+as datas depois da última que está salva. Quando não tem nada novo, a execução termina rapidinho.
 
 ---
 
@@ -254,24 +263,36 @@ Barueri, Cajamar) e cidades ligadas à mineração e ao petróleo.
 
 ## Decisões Técnicas
 
-- **Tudo no Supabase, em três schemas.** Bronze, Silver e Gold ficam no mesmo banco PostgreSQL,
-  separados por schema. Sem arquivos locais: o grupo inteiro e o dashboard enxergam os mesmos dados.
-- **Bronze só recebe inserções.** Nunca apagamos nem atualizamos dado bruto. Quando trocamos a
-  fonte do IPCA e do câmbio, os lotes antigos continuaram lá e a Silver passou a ignorá-los.
-- **Normalização por percentil.** Cada nota é a posição relativa da cidade, então um valor muito
-  fora da curva (como o PIB per capita de Maricá) não achata a nota de todas as outras.
-- **Um arquivo Python por tabela** nas camadas Silver e Gold, com um orquestrador por camada.
-  Fica fácil achar onde cada tabela é montada.
-- **Um único comando para o pipeline** (`src/pipeline.py`), que para na primeira etapa que falhar.
-  É o mesmo comando que o GitHub Actions roda.
-- **n8n decide, GitHub Actions executa.** O n8n compara períodos e dispara; o Python roda num
-  servidor do GitHub com as credenciais guardadas como secrets.
-- **Dashboard com usuário somente leitura.** O app usa um papel de banco que só faz `SELECT`
-  nas tabelas Gold.
-- **`uv` para dependências** (`pyproject.toml` + `uv.lock`), garantindo o mesmo ambiente em
-  qualquer máquina.
-- **Segredos fora do Git.** Credenciais ficam no `.env` (ignorado pelo `.gitignore`), nos secrets
-  do GitHub e nos secrets do Streamlit Cloud. O repositório só tem o `.env.example`.
+Deixamos as três camadas no mesmo banco do Supabase, cada uma no seu schema (`bronze`, `silver`
+e `gold`). No Projeto 1, a Silver e a Gold eram arquivos Parquet e só o resultado final
+ia para o banco. Aqui as três camadas ficam no banco, e todo mundo do grupo, além do próprio
+dashboard, olha para os mesmos dados.
+
+A Bronze nunca é apagada nem alterada, só recebe linhas novas. Isso salvou a gente quando
+descobrimos que o IPCA e o câmbio estavam vindo de séries diferentes das que o enunciado pede:
+trocamos a fonte, os lotes antigos continuaram guardados e a Silver simplesmente passou a
+ignorá-los.
+
+Para dar nota aos municípios usamos percentil, ou seja, a posição da cidade em relação às
+outras. Se usássemos a escala do menor ao maior valor, uma cidade muito fora da curva, como
+Maricá com PIB per capita de quase R$ 680 mil, deixaria quase todas as outras com nota perto de
+zero.
+
+No código, cada tabela da Silver e da Gold tem o seu próprio arquivo Python, com um arquivo que
+chama todos na ordem certa. E o pipeline inteiro roda com um comando só (`src/pipeline.py`), que
+para na primeira etapa que der erro. É esse mesmo comando que roda no GitHub Actions, então o que
+funciona na máquina de alguém do grupo funciona na automação.
+
+Na automação, o n8n só decide se precisa rodar; quem executa o Python é o GitHub Actions. Assim
+as credenciais do banco ficam guardadas nos secrets do GitHub, e não dentro do workflow.
+
+O dashboard acessa o banco com um usuário que só consegue ler as tabelas da Gold. Mesmo que
+alguém descubra a senha dele, não dá para apagar nem mudar nada.
+
+As dependências são gerenciadas com o `uv` (`pyproject.toml` e `uv.lock`), que trava as versões
+e garante o mesmo ambiente em qualquer computador. E nenhuma senha vai para o Git: elas ficam no
+`.env` de cada um (que está no `.gitignore`), nos secrets do GitHub e nos do Streamlit Cloud. No
+repositório só tem o `.env.example`, com os nomes das variáveis em branco.
 
 ---
 
@@ -353,27 +374,32 @@ projeto_final_2/
 
 ## Como usamos IA neste projeto
 
-A IA foi parceira de desenvolvimento do começo ao fim, mas sempre numa ordem: primeiro os
-documentos, depois o código.
+Usamos IA em praticamente todas as etapas, mas começamos pelos documentos e não pelo código.
+Antes de qualquer script, escrevemos o PRD, o SPEC e o AGENTS junto com a IA. A instrução que
+mais repetimos foi "não invente nada; se não souber, pergunte". Isso fez a IA parar e perguntar
+em vários pontos que a gente ainda não tinha pensado, e foi nessas conversas que decidimos, por
+exemplo, que Selic e IPCA não entram na nota e que a nota seria por percentil.
 
-1. **Planejamento antes do código.** O PRD, o SPEC e o AGENTS foram escritos com a IA e revisados
-   pelo grupo. A instrução era "não invente nada; se não souber, pergunte". Foi assim que
-   decidimos, por exemplo, tirar a Selic e o IPCA da nota e usar percentil na normalização.
-2. **Regras da casa.** O [`agents.md`](agents.md) diz o que a IA sempre faz (ler PRD e SPEC antes
-   de qualquer tarefa, registrar o prompt de cada etapa) e o que nunca faz (apagar dado da Bronze,
-   colocar chave no código, mudar o modelo sem atualizar o SPEC, inventar regra de negócio).
-3. **Uma etapa de cada vez.** Ingestão, Silver, Gold, dashboard e automação foram feitos em
-   etapas separadas, cada uma autorizada antes de começar e com as contagens conferidas no banco
-   ao final.
-4. **A IA propõe, o grupo decide.** Exemplos de decisões nossas: começar a carga do Banco Central
-   em 2010, deixar fora do ranking os municípios sem PIB em vez de inventar um valor, trocar o KPI
-   de "score médio" por "score do 10º colocado" no dashboard e trocar as fontes do IPCA e do
-   câmbio para as que o enunciado pede.
-5. **Revisão de segurança.** No workflow do GitHub Actions, uma revisão apontou ações sem versão
-   fixa e secrets visíveis em todos os passos. Corrigimos antes de usar.
+O [`agents.md`](agents.md) virou o manual da IA dentro do repositório. Ele manda ler o PRD e o
+SPEC antes de qualquer tarefa e registrar o prompt de cada etapa, e proíbe apagar dado da Bronze,
+colocar senha no código, mudar o modelo sem atualizar o SPEC e criar regra de negócio por conta
+própria.
 
-Cada etapa está registrada em [`prompts/registro_do_projeto.md`](prompts/registro_do_projeto.md),
-com o prompt, o que a IA entregou e o que precisamos ajustar.
+Fomos uma etapa de cada vez: ingestão, Silver, Gold, dashboard e automação. Ao final de cada uma,
+conferíamos as contagens no banco antes de liberar a próxima. No dashboard, o Gabriel pediu que a
+IA fosse orientando em vez de fazer tudo sozinha, e ele mesmo escreveu as páginas.
+
+A IA sugeria e a gente decidia. Algumas decisões foram nossas e mudaram o que ela tinha proposto:
+a carga do Banco Central começa em 2010, município sem PIB fica fora do ranking em vez de receber
+um valor inventado, o dashboard mostra o score do 10º colocado no lugar do score médio, e o IPCA e
+o câmbio passaram a vir das séries que o enunciado pede.
+
+Também usamos a IA para revisar. Numa dessas revisões, ela apontou que o workflow do GitHub
+Actions usava ações sem versão fixa e deixava as senhas visíveis para todos os passos.
+Corrigimos isso antes da primeira execução.
+
+Tudo isso está registrado em [`prompts/registro_do_projeto.md`](prompts/registro_do_projeto.md):
+para cada etapa, o que pedimos, o que a IA entregou e o que precisamos ajustar.
 
 ---
 
@@ -390,6 +416,7 @@ com o prompt, o que a IA entregou e o que precisamos ajustar.
 - Gabriel Ferreira Davila - [@Ferreira0826](https://github.com/Ferreira0826)
 - Natasha Sugiyama - [@nasugiyama](https://github.com/nasugiyama)
 - Nelson L. S. Neto - [@nelsonlsneto](https://github.com/nelsonlsneto)
+- Raphael Gonçalves de Melo Valente - [@rgmelovalente](https://github.com/rgmelovalente)
 
 ---
 
