@@ -307,6 +307,8 @@ cd projeto_final_2
 
 # 2. Instalar as dependências
 uv sync
+# ou, com pip tradicional:
+pip install -r requirements.txt
 
 # 3. Configurar a conexão com o banco
 copy .env.example .env
@@ -363,6 +365,7 @@ projeto_final_2/
 ├── docs/img/               # Prints
 ├── pyproject.toml          # Dependências (uv)
 ├── uv.lock
+├── requirements.txt        # Dependências (pip), gerado a partir do uv.lock
 └── .env.example
 ```
 
