@@ -185,7 +185,7 @@ O projeto utiliza UV.
 A IA deve:
 
 - Utilizar pyproject.toml como fonte de dependências.
-- Nunca criar requirements.txt.
+- Não editar o requirements.txt à mão. Ele existe porque o enunciado exige, mas é gerado a partir do `uv.lock` com `uv export --format requirements-txt --no-hashes --no-dev -o requirements.txt`. Sempre que o `uv.lock` mudar, gerar o arquivo de novo com esse comando.
 - Atualizar uv.lock sempre que novas dependências forem adicionadas.
 - Executar scripts e ferramentas Python do projeto através de `uv run`.
 - Nunca instalar pacotes diretamente na máquina. Se uma dependência nova for necessária, adicioná-la e instalá-la somente usando UV, mantendo `pyproject.toml` e `uv.lock` atualizados.

@@ -483,10 +483,9 @@ Arquivos utilizados:
 
 - pyproject.toml
 - uv.lock
+- requirements.txt (gerado)
 
-Não utilizar requirements.txt.
-
-Todas as dependências devem ser gerenciadas por UV.
+Todas as dependências devem ser gerenciadas por UV. O `requirements.txt` existe porque o enunciado exige e para quem preferir `pip`, mas não é editado à mão: ele é gerado a partir do `uv.lock` com `uv export --format requirements-txt --no-hashes --no-dev -o requirements.txt` e deve ser gerado de novo sempre que o `uv.lock` mudar.
 
 ---
 

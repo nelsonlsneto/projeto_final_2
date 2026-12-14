@@ -262,3 +262,21 @@ A IA leu o pitch do Projeto 1 e repetiu o estilo (fundo azul-marinho, cards arre
 ### Ajustes realizados
 
 O slide do ranking foi refeito para responder às perguntas-guia do enunciado: mostra as 5 primeiras cidades do ranking, marca com "checar renda" as que têm PIB per capita puxado por petróleo ou mineração (Maricá, Parauapebas e Canaã dos Carajás), sem tirá-las da lista, e traz uma conclusão sobre o momento econômico (Selic, IPCA e dólar). A Natasha confirmou o nome do grupo (Pipe Crew).
+
+## requirements.txt
+
+### Objetivo
+
+Cumprir o item da etapa 8 do enunciado que pede um `requirements.txt` com as bibliotecas usadas, sem abandonar o UV.
+
+### Prompt ou resumo fiel do prompt
+
+A Natasha autorizou criar o `requirements.txt`, que o `agents.md` e o `spec.md` proibiam.
+
+### Resposta da IA
+
+O arquivo foi gerado a partir do `uv.lock` com `uv export --format requirements-txt --no-hashes --no-dev`, então as versões são as mesmas do ambiente UV. A regra do `agents.md` (seção 7) e do `spec.md` (seção 14) passou de "nunca criar" para "não editar à mão; gerar de novo pelo `uv export` sempre que o `uv.lock` mudar". O README ganhou a alternativa `pip install -r requirements.txt`. A instalação foi testada com `pip` num ambiente limpo de Python 3.12: todos os pacotes instalaram, `pip check` sem conflitos e os módulos do pipeline importaram sem erro.
+
+### Ajustes realizados
+
+O UV continua sendo a fonte das dependências. O Streamlit Cloud prioriza o `uv.lock` quando os dois arquivos existem, então o deploy do dashboard não muda.
