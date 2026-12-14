@@ -244,3 +244,21 @@ A consulta `carregar_ranking` passou a trazer `pib_total` da `gold.indicadores_m
 ### Ajustes realizados
 
 O PIB vem do IBGE em mil reais e é mostrado em bilhões, com duas casas, para ficar legível na tabela.
+
+## Pitch de 6 slides
+
+### Objetivo
+
+Montar a apresentação executiva pedida no enunciado: cliente e problema, como o Radar resolve, arquitetura, ranking e recomendação, uso de IA e próximos passos.
+
+### Prompt ou resumo fiel do prompt
+
+A Natasha pediu para adiantar o pitch seguindo o exemplo do Projeto 1 (`nelsonlsneto/projeto_final_1`, `docs/apresentacao/Radar_Legislativo_Pitch.pptx`). Depois, pediu para reforçar o slide do ranking.
+
+### Resposta da IA
+
+A IA leu o pitch do Projeto 1 e repetiu o estilo (fundo azul-marinho, cards arredondados, números de destaque, slides escuros e claros alternados), trocando o verde pelo azul do dashboard. Os 6 slides seguem a ordem do enunciado e têm roteiro de fala nas anotações. Os números vieram do banco e do dashboard publicado. Cada slide foi renderizado no PowerPoint para conferir texto cortado ou sobreposto.
+
+### Ajustes realizados
+
+O slide do ranking foi refeito para responder às perguntas-guia do enunciado: mostra as 5 primeiras cidades do ranking, marca com "checar renda" as que têm PIB per capita puxado por petróleo ou mineração (Maricá, Parauapebas e Canaã dos Carajás), sem tirá-las da lista, e traz uma conclusão sobre o momento econômico (Selic, IPCA e dólar). A Natasha confirmou o nome do grupo (Pipe Crew).
