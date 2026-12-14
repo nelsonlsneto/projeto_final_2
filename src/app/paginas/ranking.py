@@ -131,7 +131,7 @@ st.dataframe(
     column_config={
         "Posição": st.column_config.NumberColumn(format="%d", width="small"),
         "UF": st.column_config.TextColumn(width="small"),
-        "Região": st.column_config.TextColumn(width="small"),
+        "Região": st.column_config.TextColumn(),
         "População": st.column_config.NumberColumn(format="localized"),
         "PIB (R$ bilhões)": st.column_config.NumberColumn(
             format="localized", help="PIB do município em 2023 (IBGE)"
