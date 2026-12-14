@@ -9,7 +9,7 @@ na **Bússola Pública**, a consultoria fictícia do Projeto 1, agora com um pro
 **Radar de Expansão**. E desta vez o projeto foi construído com IA como parceira de
 desenvolvimento, com planejamento documentado e regras claras para ela.
 
-**Dashboard publicado:** https://radar-expansao-pi2.streamlit.app
+**Dashboard publicado:** https://radar-expansao-main.streamlit.app
 
 <!-- TODO: link do pitch quando estiver no repositório
 > Apresentação (pitch de 6 slides): [`docs/apresentacao/...`](docs/apresentacao/)
@@ -203,7 +203,7 @@ credenciais ficam nos secrets do repositório, nunca no workflow.
 
 ## Dashboard
 
-**Link público:** https://radar-expansao-pi2.streamlit.app
+**Link público:** https://radar-expansao-main.streamlit.app
 
 Pensado para o diretor de expansão entender em 30 segundos quais cidades priorizar e por quê.
 
@@ -215,16 +215,12 @@ na nota de cada cidade. Tem uma seção explicando como o ranking é calculado.
 **Ranking** - a lista completa com filtros por estado, população mínima e nome, e download em CSV.
 A posição mostrada é sempre a do ranking nacional.
 
-<!-- TODO: print da página Ranking
 ![Página de ranking](docs/img/dashboard_ranking.jpg)
--->
 
 **Contexto macro** - Selic, IPCA e dólar ao longo do tempo, para responder se o momento favorece
 expandir. Esses indicadores não entram na nota.
 
-<!-- TODO: print da página Contexto macro
 ![Página de contexto macro](docs/img/dashboard_macro.jpg)
--->
 
 ---
 
