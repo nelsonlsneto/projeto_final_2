@@ -11,9 +11,7 @@ desenvolvimento, com planejamento documentado e regras claras para ela.
 
 **Dashboard publicado:** https://radar-expansao-main.streamlit.app
 
-<!-- TODO: link do pitch quando estiver no repositório
-> Apresentação (pitch de 6 slides): [`docs/apresentacao/...`](docs/apresentacao/)
--->
+> Apresentação (pitch de 6 slides): [`docs/apresentacao/Radar_Expansao_Pitch.pptx`](docs/apresentacao/Radar_Expansao_Pitch.pptx)
 
 ![Python](https://img.shields.io/badge/Python-3.12-blue)
 ![uv](https://img.shields.io/badge/Depend%C3%AAncias-uv-DE5FE9)
@@ -361,6 +359,7 @@ projeto_final_2/
 ├── supabase/migrations/    # Criação dos schemas, tabelas e permissões
 ├── n8n/                    # Workflow exportado
 ├── .github/workflows/      # Pipeline no GitHub Actions
+├── docs/apresentacao/      # Pitch de 6 slides
 ├── docs/img/               # Prints
 ├── pyproject.toml          # Dependências (uv)
 ├── uv.lock
