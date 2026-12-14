@@ -13,8 +13,18 @@ UF_POR_CODIGO = {
     "41": "PR", "42": "SC", "43": "RS", "50": "MS", "51": "MT", "52": "GO", "53": "DF",
 }
 
+# O 1º dígito do código IBGE do município identifica a região.
+REGIAO_POR_CODIGO = {
+    "1": "Norte",
+    "2": "Nordeste",
+    "3": "Sudeste",
+    "4": "Sul",
+    "5": "Centro-Oeste",
+}
+
 COLUNAS_NUMERICAS = [
     "populacao_atual",
+    "pib_total",
     "pib_per_capita",
     "crescimento_populacional_pct",
     "score_populacao",
@@ -27,7 +37,9 @@ NOMES_COLUNAS = {
     "ranking": "Posição",
     "municipio": "Município",
     "uf": "UF",
+    "regiao": "Região",
     "populacao_atual": "População",
+    "pib_bilhoes": "PIB (R$ bilhões)",
     "pib_per_capita": "PIB per capita (R$)",
     "crescimento_populacional_pct": "Crescimento em 5 anos (%)",
     "score_populacao": "Nota população",
@@ -43,19 +55,32 @@ def formatar_inteiro(valor: int) -> str:
 
 
 st.title("Ranking completo")
-st.caption("Filtre por estado, população ou nome. A posição é sempre a do ranking nacional.")
+st.caption(
+    "Filtre por região, estado, população ou nome. A posição é sempre a do ranking nacional."
+)
 
 ranking = carregar_ranking()
 for coluna in COLUNAS_NUMERICAS:
     ranking[coluna] = pd.to_numeric(ranking[coluna])
-ranking["uf"] = ranking["codigo_municipio"].astype(str).str[:2].map(UF_POR_CODIGO)
+codigo = ranking["codigo_municipio"].astype(str)
+ranking["uf"] = codigo.str[:2].map(UF_POR_CODIGO)
+ranking["regiao"] = codigo.str[:1].map(REGIAO_POR_CODIGO)
+# O IBGE publica o PIB municipal em mil reais; na tabela mostramos em bilhões.
+ranking["pib_bilhoes"] = ranking["pib_total"] / 1_000_000
 
 # --- Filtros (barra lateral) --------------------------------------------
 with st.sidebar:
     st.subheader("Filtros")
+    regioes = st.multiselect(
+        "Região",
+        options=list(REGIAO_POR_CODIGO.values()),
+        placeholder="Todas as regiões",
+    )
+    # Com região escolhida, o filtro de estado mostra só as UFs dela.
+    opcoes_uf = ranking if not regioes else ranking[ranking["regiao"].isin(regioes)]
     ufs = st.multiselect(
         "Estado (UF)",
-        options=sorted(ranking["uf"].dropna().unique()),
+        options=sorted(opcoes_uf["uf"].dropna().unique()),
         placeholder="Todos os estados",
     )
     populacao_minima = st.slider(
@@ -68,6 +93,8 @@ with st.sidebar:
     busca = st.text_input("Buscar município", placeholder="Ex.: Itajaí")
 
 filtrado = ranking[ranking["populacao_atual"] >= populacao_minima]
+if regioes:
+    filtrado = filtrado[filtrado["regiao"].isin(regioes)]
 if ufs:
     filtrado = filtrado[filtrado["uf"].isin(ufs)]
 if busca:
@@ -79,6 +106,7 @@ if filtrado.empty:
 
 # --- Tabela e download --------------------------------------------------
 tabela = filtrado[list(NOMES_COLUNAS)].rename(columns=NOMES_COLUNAS)
+tabela["PIB (R$ bilhões)"] = tabela["PIB (R$ bilhões)"].round(2)
 tabela["PIB per capita (R$)"] = tabela["PIB per capita (R$)"].round(0)
 tabela["Crescimento em 5 anos (%)"] = tabela["Crescimento em 5 anos (%)"].round(1)
 
@@ -103,7 +131,11 @@ st.dataframe(
     column_config={
         "Posição": st.column_config.NumberColumn(format="%d", width="small"),
         "UF": st.column_config.TextColumn(width="small"),
+        "Região": st.column_config.TextColumn(width="small"),
         "População": st.column_config.NumberColumn(format="localized"),
+        "PIB (R$ bilhões)": st.column_config.NumberColumn(
+            format="localized", help="PIB do município em 2023 (IBGE)"
+        ),
         "PIB per capita (R$)": st.column_config.NumberColumn(format="localized"),
         "Crescimento em 5 anos (%)": st.column_config.NumberColumn(format="localized"),
         "Nota população": st.column_config.NumberColumn(format="%.1f"),

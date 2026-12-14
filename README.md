@@ -212,7 +212,8 @@ na nota de cada cidade. Tem uma seção explicando como o ranking é calculado.
 
 ![Visão geral do dashboard](docs/img/dashboard_visao_geral.jpg)
 
-**Ranking** - a lista completa com filtros por estado, população mínima e nome, e download em CSV.
+**Ranking** - a lista completa, com população, PIB, PIB per capita e as notas de cada município,
+filtros por região, estado, população mínima e nome, e download em CSV.
 A posição mostrada é sempre a do ranking nacional.
 
 <!-- TODO: print da página Ranking

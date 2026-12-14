@@ -226,3 +226,21 @@ O README foi reescrito com: problema e cliente, explicação do cálculo do rank
 ### Ajustes realizados
 
 Ficaram marcados com comentários `TODO` os lugares do print do n8n (depende da primeira execução bem-sucedida), dos prints das páginas Ranking e Contexto macro e do link do pitch. A limitação do PIB per capita em municípios de mineração, royalties e logística foi registrada na seção de limitações. O filtro por região será citado quando entrar no dashboard.
+
+## Dashboard: filtro por região e PIB total
+
+### Objetivo
+
+Cumprir dois pontos do enunciado que faltavam no dashboard: filtro do ranking por região e exibição do PIB de cada município (só o PIB per capita aparecia).
+
+### Prompt ou resumo fiel do prompt
+
+A Natasha pediu para comparar o app publicado com o enunciado e, depois, para implementar o que faltava.
+
+### Resposta da IA
+
+A consulta `carregar_ranking` passou a trazer `pib_total` da `gold.indicadores_municipio`. A página Ranking ganhou o filtro "Região", derivado do 1º dígito do código IBGE do município (o papel `dashboard_ro` só lê a Gold, então não consulta as dimensões da Silver), e as colunas "Região" e "PIB (R$ bilhões)". Com uma região escolhida, o filtro de estado mostra só as UFs dela. A página foi testada com o `AppTest` do Streamlit contra o banco: sem erros, região Sul com 1.191 municípios e Sul + SC com 295.
+
+### Ajustes realizados
+
+O PIB vem do IBGE em mil reais e é mostrado em bilhões, com duas casas, para ficar legível na tabela.

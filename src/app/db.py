@@ -38,12 +38,12 @@ def _consultar(sql: str, params: tuple[Any, ...] | None = None) -> pd.DataFrame:
 
 @st.cache_data(ttl=3600)
 def carregar_ranking() -> pd.DataFrame:
-    """Ranking completo, já com população, PIB per capita e crescimento."""
+    """Ranking completo, já com população, PIB, PIB per capita e crescimento."""
     sql = """
         select r.ranking, r.codigo_municipio, r.municipio,
                r.score_populacao, r.score_crescimento, r.score_renda,
                r.score_final,
-               i.populacao_atual, i.pib_per_capita,
+               i.populacao_atual, i.pib_total, i.pib_per_capita,
                i.crescimento_populacional_pct
         from gold.ranking_expansao as r
         join gold.indicadores_municipio as i
