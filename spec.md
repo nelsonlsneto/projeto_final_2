@@ -39,7 +39,7 @@ flowchart LR
     N8N -.->|"dispara a atualização"| BRZ
 ```
 
-Cada camada só lê a camada imediatamente anterior. A Bronze nunca é apagada nem sobrescrita, então Silver e Gold podem ser reconstruídas a partir dela sem chamar as APIs de novo. O n8n está previsto na etapa 8 do `plan.md` e ainda não foi implementado.
+Cada camada só lê a camada imediatamente anterior. A Bronze nunca é apagada nem sobrescrita, então Silver e Gold podem ser reconstruídas a partir dela sem chamar as APIs de novo. O n8n dispara a atualização pelo GitHub Actions (seção 16).
 
 ---
 
@@ -537,4 +537,4 @@ Divisão de responsabilidades:
 
 As credenciais do Supabase ficam nos secrets do repositório (`SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_DB_URL`), nunca no código. O pipeline devolve código de saída 1 se qualquer etapa falhar, e o GitHub marca a execução como falha.
 
-O workflow do n8n será exportado para `n8n/` quando estiver concluído.
+O workflow do n8n está exportado em `n8n/workflow_radar_expansao.json`. As credenciais (Postgres "Supabase Radar" e Header Auth "GitHub token") ficam só no n8n e precisam ser reconectadas ao importar.
