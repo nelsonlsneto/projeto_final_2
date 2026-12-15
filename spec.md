@@ -207,6 +207,7 @@ As tabelas fato devem se relacionar às dimensões aplicáveis por chaves padron
 - Converter os marcadores de ausência `-` e `...` para nulo.
 - Construir as dimensões de região, estado e município a partir dos snapshots da API de Localidades armazenados na Bronze.
 - Remover registros duplicados na Silver.
+- Transformar os fatos municipais de forma incremental: ler só os lotes Bronze de população e PIB gravados depois do lote mais recente já presente na Silver (`max(data_ingestao)` de `silver_fato_indicador_municipal`). Sem lote novo, nada é regravado. Para reler toda a Bronze, por exemplo depois de mudar uma regra de transformação, rodar com a variável de ambiente `SILVER_REPROCESSAR_TUDO=1`.
 
 ### Organização dos módulos de transformação
 

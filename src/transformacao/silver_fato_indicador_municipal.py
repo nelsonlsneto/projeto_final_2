@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Iterator
 from datetime import date, datetime
 from typing import Any
@@ -18,6 +19,7 @@ from src.transformacao.silver_common import (
 )
 
 LOGGER = logging.getLogger(__name__)
+REPROCESSAR_VAR = "SILVER_REPROCESSAR_TUDO"
 UPSERT = """
 insert into silver.silver_fato_indicador_municipal
     (codigo_municipio, data, ano_referencia, indicador, valor, data_ingestao)
@@ -95,15 +97,41 @@ def _per_capita_rows(
             )
 
 
+def _watermark(connection: psycopg.Connection[Any]) -> datetime | None:
+    """Devolve o instante do lote Bronze mais recente já levado para a Silver.
+
+    Lotes gravados até esse instante já estão na Silver; só os posteriores
+    precisam ser transformados. Com SILVER_REPROCESSAR_TUDO=1, devolve None
+    e a Silver relê toda a Bronze (útil para corrigir uma regra de transformação).
+    """
+    if os.getenv(REPROCESSAR_VAR, "").strip().lower() in {"1", "true", "sim"}:
+        LOGGER.info("%s ativo: relendo toda a Bronze municipal.", REPROCESSAR_VAR)
+        return None
+    row = connection.execute(
+        "select max(data_ingestao) from silver.silver_fato_indicador_municipal"
+    ).fetchone()
+    connection.commit()
+    return row[0] if row else None
+
+
 def refresh(
     connection: psycopg.Connection[Any],
     code_by_prefix: dict[str, str],
 ) -> tuple[int, int]:
-    """Transforma população e PIB e deduplica por município, período e indicador."""
+    """Transforma população e PIB e deduplica por município, período e indicador.
+
+    É incremental: só lê os lotes Bronze gravados depois do último já presente
+    na Silver. Sem lote novo de população ou PIB, nada é regravado.
+    """
     persisted = 0
     failed_payloads = 0
+    new_payloads = 0
+    watermark = _watermark(connection)
     for table in ("bronze_populacao", "bronze_pib"):
-        for payload, ingested_at, parameters in iter_bronze_rows(connection, table):
+        for payload, ingested_at, parameters in iter_bronze_rows(
+            connection, table, ingested_after=watermark
+        ):
+            new_payloads += 1
             try:
                 if table == "bronze_populacao":
                     rows = _sidra_rows(payload, parameters, ingested_at, "populacao")
@@ -123,4 +151,9 @@ def refresh(
                     parameters,
                     type(exc).__name__,
                 )
+    if watermark is not None and new_payloads == 0:
+        LOGGER.info(
+            "Nenhum lote novo de população ou PIB desde %s; fatos municipais mantidos.",
+            watermark.isoformat(),
+        )
     return persisted, failed_payloads

@@ -24,8 +24,12 @@ BRONZE_TABLES = {
 def iter_bronze_rows(
     connection: psycopg.Connection[Any],
     table: str,
+    ingested_after: datetime | None = None,
 ) -> Iterator[tuple[Any, datetime, dict[str, Any]]]:
-    """Lê uma tabela Bronze por páginas, limitando memória e transações."""
+    """Lê uma tabela Bronze por páginas, limitando memória e transações.
+
+    Com ``ingested_after``, lê só os lotes gravados depois desse instante.
+    """
     if table not in BRONZE_TABLES:
         raise ValueError("Tabela Bronze não permitida.")
     last_id = 0
@@ -33,8 +37,10 @@ def iter_bronze_rows(
         with connection.cursor() as cursor:
             cursor.execute(
                 f"select id, payload_json, data_ingestao, parametros "
-                f"from bronze.{table} where id > %s order by id limit %s",
-                (last_id, FETCH_SIZE),
+                f"from bronze.{table} where id > %s "
+                f"and (%s::timestamptz is null or data_ingestao > %s) "
+                f"order by id limit %s",
+                (last_id, ingested_after, ingested_after, FETCH_SIZE),
             )
             rows = cursor.fetchall()
         connection.commit()
