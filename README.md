@@ -169,6 +169,10 @@ recente que tem dado para todas as cidades, e a Gold guarda qual ano foi usado.
 Por fim, não faz sentido baixar tudo de novo toda semana. O pipeline olha o que já está na Bronze
 e busca só o que falta: no IBGE, os anos e estados que ainda não foram baixados; no Banco Central,
 as datas depois da última que está salva. Quando não tem nada novo, a execução termina rapidinho.
+A Silver segue a mesma ideia: só transforma os lotes de população e PIB que chegaram depois da
+última carga. E quando o Banco Central ainda não publicou a cotação do dia (fim de semana, feriado
+ou antes do horário), ele responde "não encontrado"; o pipeline entende isso como "sem dado novo",
+não como erro.
 
 ---
 
@@ -193,9 +197,18 @@ credenciais ficam nos secrets do repositório, nunca no workflow.
 > Workflow exportado: [`n8n/workflow_radar_expansao.json`](n8n/workflow_radar_expansao.json)
 > (importe no n8n e reconecte as credenciais de Postgres e do token do GitHub).
 
-<!-- TODO: print da execução bem-sucedida do n8n
+Primeira execução completa, em 15/12/2026: o n8n viu dado novo, disparou o GitHub Actions,
+acompanhou a execução minuto a minuto e conferiu a Gold no final.
+
 ![Execução do workflow no n8n](docs/img/n8n_execucao.png)
--->
+
+Essa primeira execução levou 19 minutos, porque a Silver regravava todas as 323 mil linhas de
+municípios a cada rodada. Depois de deixar a Silver incremental, o pipeline completo no Actions caiu
+para **3,7 minutos**, abaixo dos 15 minutos que o PRD pede.
+
+Quando não há nada novo, o fluxo para em "Sem dados novos" e nem chega a disparar o Actions:
+
+![Execução sem dados novos](docs/img/n8n_sem_dados_novos.png)
 
 ---
 

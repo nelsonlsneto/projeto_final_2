@@ -298,3 +298,21 @@ A IA encontrou a causa no log do Actions: a cada execução, a Silver relia os 1
 ### Ajustes realizados
 
 Teste no banco: sem lote novo, a etapa Bronze → Silver caiu de cerca de 17 minutos para 28 segundos, e os 323.082 fatos continuaram iguais. Simulando um corte de data anterior, o filtro pegou os 122 lotes de PIB gravados depois dele. Com a variável ligada, a releitura completa volta a acontecer. A Silver macro não mudou: ela já é pequena (10 mil linhas) e precisa ser recriada por causa da troca de fonte do IPCA.
+
+## Etapa 8: teste do n8n e fechamento
+
+### Objetivo
+
+Rodar o workflow do n8n de ponta a ponta, registrar a execução no README e fechar as etapas 8 e 9 do `plan.md`.
+
+### Prompt ou resumo fiel do prompt
+
+A Natasha importou o workflow no n8n e pediu ajuda para configurar as credenciais (Postgres do Supabase e token do GitHub), acompanhar a execução e validar o resultado.
+
+### Resposta da IA
+
+A IA indicou os campos da credencial Postgres (Session pooler do Supabase, SSL Require com "Ignore SSL Issues", porque o n8n não reconhece o certificado do Supabase) e do Header Auth do GitHub (`Authorization: Bearer <token>`, token clássico com `repo` e `workflow`), sem que nenhum segredo passasse pelo chat. Durante a execução, acompanhou o GitHub Actions e o banco. A primeira execução completa terminou com sucesso em 19 minutos. Ao medir de novo, o pipeline falhou na ingestão do BCB: a SGS responde 404 "Value(s) not found" quando a janela pedida ainda não tem cotação (aconteceria toda segunda de manhã). A correção passou a tratar esse 404 como "sem dado novo"; uma série inexistente continua sendo erro.
+
+### Ajustes realizados
+
+Com a Silver incremental (PR anterior) e a correção do BCB, o pipeline completo rodou no Actions em 3,7 minutos. O README ganhou os prints das duas execuções do n8n (completa e sem dados novos), e o `plan.md` marcou as etapas 8 e 9 com a revisão dos critérios de sucesso do PRD.

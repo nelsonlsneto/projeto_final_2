@@ -1,0 +1,663 @@
+{
+  "name": "Radar de Expansão - atualização semanal",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 6,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "bad416cb-0388-5566-8169-41573a6be50d",
+      "name": "Toda segunda às 6h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "eb930318-9d63-56e2-952c-86e74d742c02",
+      "name": "Executar manualmente",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select\n  (select max((parametros->>'periodo')::int) from bronze.bronze_populacao) as ultimo_ano_populacao,\n  (select max((parametros->>'periodo')::int) from bronze.bronze_pib where parametros ? 'tabela') as ultimo_ano_pib,\n  (select max((parametros->>'periodo')::int) from bronze.bronze_macroeconomia where parametros->>'tabela' = '7060') as ultimo_mes_ipca,\n  (select to_char(max(to_date(item->>'data', 'DD/MM/YYYY')), 'YYYY-MM-DD')\n     from bronze.bronze_macroeconomia b, jsonb_array_elements(b.payload_json) item\n    where b.parametros->>'serie' = '432') as ultima_data_selic,\n  (select to_char(max(to_date(item->>'data', 'DD/MM/YYYY')), 'YYYY-MM-DD')\n     from bronze.bronze_macroeconomia b, jsonb_array_elements(b.payload_json) item\n    where b.parametros->>'serie' = '10813') as ultima_data_cambio;",
+        "options": {}
+      },
+      "id": "251b4191-8dc1-532e-8746-b0ee72731204",
+      "name": "Último período salvo no banco",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Supabase Radar"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://servicodados.ibge.gov.br/api/v3/agregados/6579/periodos",
+        "options": {}
+      },
+      "id": "c4d323bc-95c7-5cfe-bb2f-f557d7576e87",
+      "name": "IBGE - períodos da população",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "https://servicodados.ibge.gov.br/api/v3/agregados/5938/periodos",
+        "options": {}
+      },
+      "id": "8aaa9a3c-f095-5280-93b4-df0a202da639",
+      "name": "IBGE - períodos do PIB",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        300
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados/ultimos/1",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "formato",
+              "value": "json"
+            }
+          ]
+        }
+      },
+      "id": "13f453e1-cee9-5089-8f51-2f222670540f",
+      "name": "BCB - última Selic",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        300
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "https://servicodados.ibge.gov.br/api/v3/agregados/7060/periodos",
+        "options": {}
+      },
+      "id": "3cbe6b5b-0bd3-5d3b-a2aa-6f149fbbcdfd",
+      "name": "IBGE - períodos do IPCA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        300
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "https://api.bcb.gov.br/dados/serie/bcdata.sgs.10813/dados/ultimos/1",
+        "options": {},
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "formato",
+              "value": "json"
+            }
+          ]
+        }
+      },
+      "id": "5b35719c-5fc2-50a5-a964-1502481cf1d2",
+      "name": "BCB - último dólar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        300
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Compara o último período salvo no banco com o último disponível nas APIs.\nconst salvo = $('Último período salvo no banco').first().json;\n// Último período (ano ou ano+mês) da lista de períodos do IBGE.\nconst ultimoAno = (no) => Math.max(...$(no).all().map((i) => Number(i.json.id)));\n// A meta Selic (série 432) já vem preenchida para dias futuros, até a próxima\n// reunião do Copom; por isso a data do BCB é limitada ao dia de hoje.\nconst hoje = new Date().toISOString().slice(0, 10);\nconst dataBcb = (no) => {\n  const [d, m, a] = $(no).first().json.data.split('/');\n  const data = `${a}-${m}-${d}`;\n  return data > hoje ? hoje : data;\n};\n\nconst api = {\n  populacao: ultimoAno('IBGE - períodos da população'),\n  pib: ultimoAno('IBGE - períodos do PIB'),\n  selic: dataBcb('BCB - última Selic'),\n  ipca: ultimoAno('IBGE - períodos do IPCA'),\n  cambio: dataBcb('BCB - último dólar'),\n};\n\nconst novidades = [];\nif (api.populacao > (salvo.ultimo_ano_populacao ?? 0)) novidades.push(`população ${api.populacao}`);\nif (api.pib > (salvo.ultimo_ano_pib ?? 0)) novidades.push(`PIB ${api.pib}`);\nif (api.selic > (salvo.ultima_data_selic ?? '')) novidades.push(`Selic até ${api.selic}`);\nif (api.ipca > (salvo.ultimo_mes_ipca ?? 0)) novidades.push(`IPCA de ${api.ipca}`);\nif (api.cambio > (salvo.ultima_data_cambio ?? '')) novidades.push(`dólar até ${api.cambio}`);\n\n// Horário de referência para achar a execução no GitHub (1 minuto de folga).\nconst disparadoEm = new Date(Date.now() - 60 * 1000).toISOString().replace(/\\.\\d{3}Z$/, 'Z');\n\nreturn [{\n  json: {\n    tem_novidade: novidades.length > 0,\n    motivo: novidades.length > 0\n      ? `n8n: dados novos - ${novidades.join(', ')}`\n      : 'n8n: sem dados novos',\n    salvo_no_banco: salvo,\n    disponivel_nas_apis: api,\n    disparado_em: disparadoEm,\n  },\n}];"
+      },
+      "id": "323dffc5-05ba-525e-8a25-663a8d030dcd",
+      "name": "Comparar períodos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        300
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "990c4364-4227-43d0-b659-a39e4777a205",
+              "leftValue": "={{ $json.tem_novidade }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c82c318b-6284-58b1-b8c1-fde7a0233fac",
+      "name": "Tem dado novo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1920,
+        300
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a4b95869-3d53-506c-81cb-dd5752dfaf69",
+      "name": "Sem dados novos",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2160,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/nelsonlsneto/projeto_final_2/actions/workflows/pipeline.yml/dispatches",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ ref: 'main', inputs: { motivo: $json.motivo } }) }}",
+        "options": {}
+      },
+      "id": "5e8ef3d2-9454-55ee-b6ed-bf67f2a27209",
+      "name": "Disparar pipeline no GitHub Actions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2160,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "GitHub token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "minutes"
+      },
+      "id": "76e4ddd7-d897-5e79-a5ec-106762a18764",
+      "name": "Esperar 1 minuto",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2400,
+        200
+      ],
+      "webhookId": "9c004cda-dd25-5e98-ad2c-0d74189e6dab"
+    },
+    {
+      "parameters": {
+        "url": "https://api.github.com/repos/nelsonlsneto/projeto_final_2/actions/workflows/pipeline.yml/runs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "event",
+              "value": "workflow_dispatch"
+            },
+            {
+              "name": "created",
+              "value": "=>={{ $('Comparar períodos').first().json.disparado_em }}"
+            },
+            {
+              "name": "per_page",
+              "value": "1"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "95bbde34-5f5e-5b08-aec6-de47e6d440fc",
+      "name": "Consultar execução no GitHub",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "GitHub token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lê a execução do GitHub Actions disparada por este workflow.\n// Desiste depois de 40 consultas (cerca de 40 minutos; o Actions tem limite de 30).\nif ($runIndex >= 40) {\n  throw new Error('A execução do GitHub Actions não terminou em 40 minutos.');\n}\nconst execucao = $json.workflow_runs?.[0];\nif (!execucao) {\n  return [{ json: { terminou: false, status: 'aguardando início', tentativa: $runIndex + 1 } }];\n}\nreturn [{\n  json: {\n    terminou: execucao.status === 'completed',\n    status: execucao.status,\n    resultado: execucao.conclusion,\n    link: execucao.html_url,\n    tentativa: $runIndex + 1,\n  },\n}];"
+      },
+      "id": "6e21c7b5-f891-52d8-b5ae-c758a2117067",
+      "name": "Ler status da execução",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "35b0ef7f-b2c4-4c9b-9299-77befcae589c",
+              "leftValue": "={{ $json.terminou }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4593570e-647a-5455-a2a5-d38d4f16ebd9",
+      "name": "Terminou?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3120,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5959acf4-d479-4806-b636-cdd06118602b",
+              "leftValue": "={{ $json.resultado }}",
+              "rightValue": "success",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "26f8c147-bf51-50ae-b604-03304690b7d6",
+      "name": "Deu certo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3360,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'O pipeline falhou no GitHub Actions: ' + $json.link }}"
+      },
+      "id": "345bbaed-4271-5220-94c3-ada5496de899",
+      "name": "Pipeline falhou",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3600,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "select\n  (select count(*) from gold.indicadores_municipio) as municipios_com_indicadores,\n  (select count(*) from gold.ranking_expansao) as municipios_no_ranking,\n  (select to_char(max(periodo), 'YYYY-MM') from gold.contexto_macro) as ultimo_mes_macro,\n  (select max(data_ingestao) from bronze.bronze_macroeconomia) as ultima_ingestao_macro;",
+        "options": {}
+      },
+      "id": "8ba2f595-9d46-50b2-b1f0-324791e15aa0",
+      "name": "Conferir dados no banco",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        3600,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Supabase Radar"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Resumo final da execução, para o print de execução bem-sucedida.\nconst conferencia = $json;\nconst status = $('Ler status da execução').first().json;\nreturn [{\n  json: {\n    resultado: 'Radar atualizado com sucesso',\n    motivo: $('Comparar períodos').first().json.motivo,\n    execucao_github: status.link,\n    ...conferencia,\n  },\n}];"
+      },
+      "id": "516165d1-e2c2-5df1-99ea-39d2f9a70a43",
+      "name": "Resumo da atualização",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3840,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Toda segunda às 6h": {
+      "main": [
+        [
+          {
+            "node": "Último período salvo no banco",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Executar manualmente": {
+      "main": [
+        [
+          {
+            "node": "Último período salvo no banco",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Último período salvo no banco": {
+      "main": [
+        [
+          {
+            "node": "IBGE - períodos da população",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IBGE - períodos da população": {
+      "main": [
+        [
+          {
+            "node": "IBGE - períodos do PIB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IBGE - períodos do PIB": {
+      "main": [
+        [
+          {
+            "node": "BCB - última Selic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BCB - última Selic": {
+      "main": [
+        [
+          {
+            "node": "IBGE - períodos do IPCA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IBGE - períodos do IPCA": {
+      "main": [
+        [
+          {
+            "node": "BCB - último dólar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BCB - último dólar": {
+      "main": [
+        [
+          {
+            "node": "Comparar períodos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comparar períodos": {
+      "main": [
+        [
+          {
+            "node": "Tem dado novo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tem dado novo?": {
+      "main": [
+        [
+          {
+            "node": "Disparar pipeline no GitHub Actions",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sem dados novos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Disparar pipeline no GitHub Actions": {
+      "main": [
+        [
+          {
+            "node": "Esperar 1 minuto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar 1 minuto": {
+      "main": [
+        [
+          {
+            "node": "Consultar execução no GitHub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar execução no GitHub": {
+      "main": [
+        [
+          {
+            "node": "Ler status da execução",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler status da execução": {
+      "main": [
+        [
+          {
+            "node": "Terminou?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Terminou?": {
+      "main": [
+        [
+          {
+            "node": "Deu certo?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Esperar 1 minuto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deu certo?": {
+      "main": [
+        [
+          {
+            "node": "Conferir dados no banco",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pipeline falhou",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferir dados no banco": {
+      "main": [
+        [
+          {
+            "node": "Resumo da atualização",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "pinData": {},
+  "active": false
+}

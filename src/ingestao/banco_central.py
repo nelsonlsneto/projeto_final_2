@@ -48,7 +48,12 @@ def _request_json(
     endpoint: str,
     params: dict[str, str],
 ) -> Any:
-    """Consulta SGS com timeout, tentativas limitadas e log de falhas."""
+    """Consulta SGS com timeout, tentativas limitadas e log de falhas.
+
+    Devolve None quando a SGS responde 404 "Value(s) not found", que é como ela
+    avisa que a janela pedida ainda não tem observações (fim de semana, feriado
+    ou cotação do dia ainda não publicada). Isso não é erro.
+    """
     for attempt in range(1, MAX_RETRIES + 1):
         try:
             response = session.get(
@@ -56,6 +61,8 @@ def _request_json(
                 params=params,
                 timeout=REQUEST_TIMEOUT_SECONDS,
             )
+            if response.status_code == 404 and "not found" in response.text.lower():
+                return None
             response.raise_for_status()
             return response.json()
         except (requests.Timeout, requests.HTTPError, requests.ConnectionError, ValueError) as exc:
@@ -158,6 +165,14 @@ def ingest_series(
         }
         try:
             payload = _request_json(session, endpoint, params)
+            if payload is None:
+                LOGGER.info(
+                    "Série SGS %s sem observações novas entre %s e %s.",
+                    serie,
+                    window_start,
+                    window_end,
+                )
+                continue
             if not isinstance(payload, list):
                 raise ValueError("A resposta SGS não é uma lista JSON.")
             with connection.transaction():
