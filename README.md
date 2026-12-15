@@ -336,7 +336,9 @@ uv run python -m src.transformacao.silver_to_gold
 ```
 
 A primeira carga leva alguns minutos (cerca de 1.800 chamadas ao IBGE). As seguintes só buscam
-o que é novo.
+o que é novo, e a Silver só transforma os lotes de população e PIB que chegaram depois da última
+carga. Se precisar reconstruir a Silver inteira (por exemplo, depois de mudar uma regra de
+transformação), rode com `$env:SILVER_REPROCESSAR_TUDO = "1"` antes do comando.
 
 > **Nunca** commite o arquivo `.env`. Ele já está no `.gitignore`.
 

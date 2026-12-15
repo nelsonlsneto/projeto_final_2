@@ -280,3 +280,21 @@ O arquivo foi gerado a partir do `uv.lock` com `uv export --format requirements-
 ### Ajustes realizados
 
 O UV continua sendo a fonte das dependências. O Streamlit Cloud prioriza o `uv.lock` quando os dois arquivos existem, então o deploy do dashboard não muda.
+
+## Silver incremental para os fatos municipais
+
+### Objetivo
+
+Deixar o pipeline abaixo dos 15 minutos previstos no `prd.md`. Na primeira execução pelo n8n e pelo GitHub Actions, em 15/12, ele levou 19 minutos, sendo 17,6 só na Silver.
+
+### Prompt ou resumo fiel do prompt
+
+A Natasha aprovou o ajuste sugerido depois do teste do n8n: fazer a Silver pular a regravação dos fatos municipais quando não houver lote novo de população ou PIB.
+
+### Resposta da IA
+
+A IA encontrou a causa no log do Actions: a cada execução, a Silver relia os 1.782 lotes de população e PIB da Bronze e regravava as 323 mil linhas de `silver_fato_indicador_municipal`, mesmo sem dado novo. Rodando num servidor do GitHub nos Estados Unidos, com o banco em São Paulo, isso custava quase 18 minutos. A transformação passou a ler só os lotes Bronze gravados depois do mais recente já presente na Silver (`max(data_ingestao)`). A variável `SILVER_REPROCESSAR_TUDO=1` força a releitura completa quando for preciso.
+
+### Ajustes realizados
+
+Teste no banco: sem lote novo, a etapa Bronze → Silver caiu de cerca de 17 minutos para 28 segundos, e os 323.082 fatos continuaram iguais. Simulando um corte de data anterior, o filtro pegou os 122 lotes de PIB gravados depois dele. Com a variável ligada, a releitura completa volta a acontecer. A Silver macro não mudou: ela já é pequena (10 mil linhas) e precisa ser recriada por causa da troca de fonte do IPCA.
