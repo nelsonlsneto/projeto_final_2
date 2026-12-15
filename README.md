@@ -157,7 +157,8 @@ para a população e 1.188 para o PIB. Cada resposta é gravada assim que chega,
 falhar o script tenta de novo sem perder o que já foi salvo.
 
 O Banco Central tem outro limite: cada consulta aceita no máximo 10 anos. Como a nossa série
-começa em 2010, ela é buscada em pedaços de até 9 anos.
+começa em 2010, ela é buscada em pedaços de 5 anos. (Usávamos 9, mas ao testar o projeto do
+zero, num banco vazio, a consulta de 2010 a 2018 da Selic passou a voltar vazia; com 5 anos funciona.)
 
 Quando o IBGE não tem um valor, ele manda `-` ou `...` no lugar do número. Na Silver esses
 valores viram nulo.

@@ -32,7 +32,7 @@ flowchart LR
     N8N["n8n<br/>agendamento semanal"]
 
     IBGE -->|"src/ingestao/ibge.py<br/>localidades e lotes por ano e UF"| BRZ
-    BCB -->|"src/ingestao/banco_central.py<br/>janelas de até 9 anos"| BRZ
+    BCB -->|"src/ingestao/banco_central.py<br/>janelas de até 5 anos"| BRZ
     BRZ -->|"bronze_to_silver.py"| SLV
     SLV -->|"silver_to_gold.py"| GLD
     GLD -->|"leitura"| APP
@@ -116,7 +116,7 @@ O dólar pode ser exibido como contexto no dashboard, mas fica fora do score do 
 | PIB municipal | `https://apisidra.ibge.gov.br/values/t/5938/n6/in n3 {uf}/v/37/p/{ano}` | Tabela 5938, variável 37, em mil reais. Uma chamada por ano e por UF. |
 | PIB per capita | `https://servicodados.ibge.gov.br/api/v1/pesquisas/38/periodos/{ano}/indicadores/47001/resultados/N6[N3[{uf}]]` | Pesquisa 38, indicador 47001. Uma chamada por ano e por UF. |
 | Localidades | `https://servicodados.ibge.gov.br/api/v1/localidades/{regioes,estados,estados/{uf}/municipios}` | Snapshots append-only de regiões e estados e uma chamada de municípios por UF a cada execução. |
-| Selic e câmbio | `https://api.bcb.gov.br/dados/serie/bcdata.sgs.{serie}/dados` | SGS 432 e 10813; `formato=json`, `dataInicial` e `dataFinal` no formato `dd/MM/aaaa`. Janelas de até 9 anos. Carga inicial desde 01/01/2010. |
+| Selic e câmbio | `https://api.bcb.gov.br/dados/serie/bcdata.sgs.{serie}/dados` | SGS 432 e 10813; `formato=json`, `dataInicial` e `dataFinal` no formato `dd/MM/aaaa`. Janelas de até 5 anos (o limite da API é 10, mas a janela 2010-2018 da Selic passou a voltar 304 sem corpo). Carga inicial desde 01/01/2010. |
 | IPCA | `https://apisidra.ibge.gov.br/values/t/7060/n1/1/v/63/p/{periodo}` | Uma chamada por período mensal disponível; tabela 7060, variável 63, Brasil. |
 
 Todas as chamadas usam `requests` com timeout de 60 segundos e até 3 tentativas, com espera entre elas.

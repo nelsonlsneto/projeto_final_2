@@ -45,6 +45,9 @@ st.title("Contexto macroeconômico")
 st.caption("Selic, IPCA e câmbio ajudam a ler o cenário, mas não entram na nota do ranking.")
 
 macro = carregar_contexto_macro()
+if macro.empty:
+    st.info("Ainda não há dados na Gold. Rode o pipeline (`uv run python -m src.pipeline`) e recarregue a página.")
+    st.stop()
 macro["periodo"] = pd.to_datetime(macro["periodo"])
 for coluna in ["selic", "cambio", "ipca"]:
     macro[coluna] = pd.to_numeric(macro[coluna])
