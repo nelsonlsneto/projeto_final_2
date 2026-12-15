@@ -31,6 +31,9 @@ st.title("Visão geral")
 st.caption("Onde vale mais a pena expandir? Os municípios brasileiros em um só ranking.")
 
 ranking = carregar_ranking()
+if len(ranking) < 10:
+    st.info("Ainda não há dados na Gold. Rode o pipeline (`uv run python -m src.pipeline`) e recarregue a página.")
+    st.stop()
 for coluna in COLUNAS_NUMERICAS:
     ranking[coluna] = pd.to_numeric(ranking[coluna])
 

@@ -316,3 +316,21 @@ A IA indicou os campos da credencial Postgres (Session pooler do Supabase, SSL R
 ### Ajustes realizados
 
 Com a Silver incremental (PR anterior) e a correção do BCB, o pipeline completo rodou no Actions em 3,7 minutos. O README ganhou os prints das duas execuções do n8n (completa e sem dados novos), e o `plan.md` marcou as etapas 8 e 9 com a revisão dos critérios de sucesso do PRD.
+
+## Teste do projeto do zero
+
+### Objetivo
+
+Garantir que qualquer pessoa que clonar o repositório consiga rodar tudo seguindo o README.
+
+### Prompt ou resumo fiel do prompt
+
+A Natasha perguntou se alguém que baixar o projeto do GitHub consegue rodar tudo certinho.
+
+### Resposta da IA
+
+A IA clonou o repositório numa pasta limpa, instalou com `uv sync`, aplicou as 7 migrations em um Postgres vazio criado só para o teste (com os papéis `service_role`, `anon` e `authenticated`, que o Supabase já tem) e rodou o pipeline e as páginas do dashboard. Apareceram dois problemas que o nosso banco escondia, porque já tinha dados: a consulta da Selic de 2010 a 2018 hoje volta 304 sem corpo, o que travava a primeira carga, e as páginas Visão geral e Contexto macro quebravam com a Gold vazia.
+
+### Ajustes realizados
+
+As janelas do BCB passaram de 9 para 5 anos (as 8 janelas funcionaram), e as duas páginas mostram um aviso pedindo para rodar o pipeline quando a Gold está vazia. Resultado do segundo teste do zero: pipeline completo em 6 minutos, com os mesmos números do Supabase (594 e 1.188 lotes, 323.082 fatos municipais, 5.570 municípios no ranking, mesmo Top 5) e as três páginas sem erro.

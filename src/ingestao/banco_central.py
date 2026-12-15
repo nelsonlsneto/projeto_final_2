@@ -18,7 +18,9 @@ BCB_BASE_URL = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.{serie}/dados"
 REQUEST_TIMEOUT_SECONDS = 60
 MAX_RETRIES = 3
 RETRY_BACKOFF_SECONDS = 2
-MAX_QUERY_YEARS = 9
+# A SGS aceita até 10 anos por consulta, mas em dez/2026 a janela 2010-2018 da
+# Selic passou a voltar 304 sem corpo. Janelas de 5 anos funcionam para as duas séries.
+MAX_QUERY_YEARS = 5
 INITIAL_DATE = date(2010, 1, 1)
 
 SERIES: dict[str, str] = {
